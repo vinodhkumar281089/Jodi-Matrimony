@@ -130,7 +130,33 @@ function freshDb() {
   seedInterest(12, 9, 'accepted', 'Would love to get to know you.');
   return d;
 }
-db = freshDb();
+// ── Persistence ─────────────────────────────────────────────────────────────
+// Users, profiles and interests are saved to a JSON file after every change, so they survive a
+// restart. DATA_FILE=off keeps everything in memory only. Tokens are not saved: log in again.
+const DATA_FILE = (process.env.DATA_FILE || path.join(__dirname, 'data', 'db.json'));
+const PERSIST = DATA_FILE.toLowerCase() !== 'off';
+function loadDb() {
+  if (PERSIST) {
+    try {
+      const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+      if (d && Array.isArray(d.users) && Array.isArray(d.profiles) && Array.isArray(d.interests) && d.seq) return d;
+    } catch (e) { if (e.code !== 'ENOENT') console.warn('  Could not read ' + DATA_FILE + ' (' + e.message + '), starting from seed data'); }
+  }
+  return freshDb();
+}
+let saveTimer = null;
+function saveDb() {
+  if (!PERSIST || saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try {
+      fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+      fs.writeFileSync(DATA_FILE + '.tmp', JSON.stringify(db));
+      fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
+    } catch (e) { console.warn('  Could not save data: ' + e.message); }
+  }, 200);
+}
+db = loadDb();
 
 const publicProfile = (p) => ({
   id: p.id, name: p.name, age: p.age, gender: p.gender, maritalStatus: p.maritalStatus, religion: p.religion,
@@ -747,7 +773,7 @@ async function handleApi(req, res, url, pathname) {
   logs.push(record);
   if (logs.length > MAX_LOGS) logs.shift();
   emit('end', record);
-  if (method !== 'GET') emit('db', snapshot());
+  if (method !== 'GET') { emit('db', snapshot()); saveDb(); }
   console.log(`${String(reply.status).padEnd(3)} ${method.padEnd(6)} ${record.url}  ${durationMs}ms  [${source}${source === 'ui' || source === 'playground' ? '' : ' ' + ip}]`);
 }
 
@@ -790,6 +816,7 @@ server.listen(PORT, HOST, () => {
   console.log(`  Web app + inspector : http://localhost:${PORT}`);
   if (lan.length) console.log(`  Students (same Wi-Fi): ${lan.join('  ')}`);
   console.log(`  Token mode          : ${settings.requireToken ? 'ON (profile calls need a Bearer token)' : 'off'}, tokens last ${settings.tokenTtlSeconds} s`);
+  console.log(`  Data                : ${PERSIST ? 'saved to ' + path.relative(process.cwd(), DATA_FILE) + ' (survives restarts)' : 'memory only (lost on restart)'}`);
   console.log(`  Demo login          : priya.sharma@example.com / ${DEMO_PASSWORD}`);
   console.log('  Reset data          : POST /api/admin/reset\n');
 });

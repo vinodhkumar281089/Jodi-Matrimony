@@ -115,6 +115,8 @@ Error codes to show: no header → 401 `UNAUTHORIZED`; made-up token → 401 `IN
 
 Status codes worth discussing: 400 vs 422 (bad format vs. valid format that breaks a rule), 401 vs 403 (who are you vs. you may not), 404 on a missing id vs. 400 on `abc`, 409 for duplicates, 204 with no body, 405 with an `Allow` header, 415 for the wrong `Content-Type`.
 
+**Saved data.** Users, profiles and interests are saved to `data/db.json` after every change, so accounts survive a restart (the file is not in Git). Tokens are not saved, so students log in again after a restart. `POST /api/admin/reset` returns to the seed data. Set `DATA_FILE=off` to keep everything in memory only.
+
 ## 4. The student project (REST Assured)
 
 Needs JDK 17+ and Maven.
