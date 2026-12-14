@@ -1,0 +1,7 @@
+rest-assured-tests
+smoke-test.js
+README.md
+huggingface
+.git
+.gitignore
+*.log
