@@ -1,0 +1,16 @@
+# Render "Blueprint": lets Render create the web service from this repo with one click.
+services:
+  - type: web
+    name: jodi-matrimony-api-lab
+    runtime: node
+    plan: free
+    buildCommand: "echo no build needed"
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: PUBLIC_MODE
+        value: "1"
+      - key: ADMIN_KEY
+        sync: false   # Render asks you for this value when you create the service

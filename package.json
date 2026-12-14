@@ -1,0 +1,9 @@
+{
+  "name": "jodi-matrimony-api-lab",
+  "version": "1.0.0",
+  "description": "Matrimony web app + REST API with a live API Inspector, built for teaching REST Assured.",
+  "private": true,
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "smoke": "node smoke-test.js" },
+  "engines": { "node": ">=18" }
+}
