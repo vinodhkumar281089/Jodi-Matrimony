@@ -46,7 +46,7 @@ class ProfileCrudApiTest extends BaseApiTest {
     @Test
     @Order(2)
     void getProfile_usesPathParameter() {
-        given().spec(spec)
+        given().spec(authSpec)
                 .pathParam("id", profileId)
         .when()
                 .get("/api/profiles/{id}")
@@ -129,7 +129,7 @@ class ProfileCrudApiTest extends BaseApiTest {
     @Test
     @Order(8)
     void getAfterDelete_returns404() {
-        given().spec(spec)
+        given().spec(authSpec)
         .when()
                 .get("/api/profiles/{id}", profileId)
         .then()

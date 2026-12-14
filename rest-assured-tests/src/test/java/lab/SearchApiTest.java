@@ -23,7 +23,7 @@ class SearchApiTest extends BaseApiTest {
     @Test
     @DisplayName("city filter returns only that city")
     void filterByCity() {
-        given().spec(spec)
+        given().spec(authSpec)
                 .queryParam("city", "Chennai")
         .when()
                 .get("/api/profiles")
@@ -36,7 +36,7 @@ class SearchApiTest extends BaseApiTest {
     @Test
     @DisplayName("age range filter: every result is inside the range")
     void filterByAgeRange() {
-        given().spec(spec)
+        given().spec(authSpec)
                 .queryParam("minAge", 25)
                 .queryParam("maxAge", 28)
         .when()
@@ -49,7 +49,7 @@ class SearchApiTest extends BaseApiTest {
     @ParameterizedTest(name = "gender={0}")
     @CsvSource({"Female", "Male"})
     void filterByGender_dataDriven(String gender) {
-        given().spec(spec)
+        given().spec(authSpec)
                 .queryParam("gender", gender)
         .when()
                 .get("/api/profiles")
@@ -61,7 +61,7 @@ class SearchApiTest extends BaseApiTest {
     @Test
     @DisplayName("sort=-age returns ages from high to low (checked in Java)")
     void sortDescendingByAge() {
-        List<Integer> ages = given().spec(spec)
+        List<Integer> ages = given().spec(authSpec)
                 .queryParam("sort", "-age")
                 .queryParam("limit", 50)
         .when()
@@ -78,7 +78,7 @@ class SearchApiTest extends BaseApiTest {
     @Test
     @DisplayName("pagination: limit, page and the X-Total-Count header agree")
     void pagination() {
-        Response r = given().spec(spec)
+        Response r = given().spec(authSpec)
                 .queryParam("limit", 5)
                 .queryParam("page", 1)
         .when()
@@ -97,7 +97,7 @@ class SearchApiTest extends BaseApiTest {
     @Test
     @DisplayName("GPath: find one element inside the list by its field")
     void gpathFind() {
-        given().spec(spec)
+        given().spec(authSpec)
                 .queryParam("limit", 50)
         .when()
                 .get("/api/profiles")
@@ -109,7 +109,7 @@ class SearchApiTest extends BaseApiTest {
     @Test
     @DisplayName("bad query parameters return 400 with one detail per problem")
     void invalidQuery() {
-        given().spec(spec)
+        given().spec(authSpec)
                 .queryParam("minAge", 15)
                 .queryParam("gender", "robot")
         .when()

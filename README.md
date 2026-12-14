@@ -62,10 +62,12 @@ Calls made by REST Assured are recognised automatically (its HTTP client identif
 | `GET /api/health` | no | 200 | |
 | `POST /api/auth/register` | no | 201 | 400, 409, 415 |
 | `POST /api/auth/login` | no | 200 + token | 400, 401 |
+| `POST /api/auth/token` | no | 200 + `access_token` (JSON or form body) | 400, 401 |
+| `GET /api/settings` | no | 200 | |
 | `GET /api/auth/me` | yes | 200 | 401 |
 | `POST /api/auth/logout` | yes | 204 | 401 |
-| `GET /api/profiles` | no | 200 | 400 |
-| `GET /api/profiles/{id}` | no | 200 | 400, 404 |
+| `GET /api/profiles` | token (when token mode is on) | 200 | 400, 401 |
+| `GET /api/profiles/{id}` | token (when token mode is on) | 200 | 400, 401, 404 |
 | `POST /api/profiles` | yes | 201 + `Location` | 400, 401, 409 |
 | `PUT /api/profiles/{id}` | yes (owner) | 200 | 400, 401, 403, 404 |
 | `PATCH /api/profiles/{id}` | yes (owner) | 200 | 400, 401, 403, 404 |
@@ -74,13 +76,40 @@ Calls made by REST Assured are recognised automatically (its HTTP client identif
 | `GET /api/interests?box=received\|sent` | yes | 200 | 400, 401 |
 | `PUT /api/interests/{id}` | yes (receiver) | 200 | 400, 401, 403, 404, 409 |
 | `DELETE /api/interests/{id}` | yes (sender) | 204 | 401, 403, 404, 409 |
-| `POST /api/admin/reset` | no | 200 | |
+| `PUT /api/admin/settings` | admin key (if set) | 200 | 400, 403 |
+| `POST /api/admin/reset` | admin key (if set) | 200 | 403 |
 | `GET /api/debug/status/{code}` | no | any code you ask for | 400 |
 | `GET /api/debug/delay/{ms}` | no | 200 after a delay (max 10000) | 400 |
 
 Search filters on `GET /api/profiles`: `gender`, `religion`, `maritalStatus`, `city`, `q`, `minAge`, `maxAge`, `sort` (`id`, `age`, `name`, each with an optional `-` prefix for descending), `page`, `limit`.
 
-Auth is a bearer token: log in, then send `Authorization: Bearer <token>`.
+Auth is a bearer token: get one, then send `Authorization: Bearer <token>`.
+
+### How a student calls a protected GET (the token lesson)
+
+Token mode is **on by default**: the profile reads need a token, and a token lives 10 minutes. Two steps:
+
+```bash
+# 1. get a token (JSON body)
+curl -X POST $BASE/api/auth/token -H "Content-Type: application/json" \
+     -d '{"email":"priya.sharma@example.com","password":"Test@1234"}'
+#    -> {"access_token":"…","token_type":"Bearer","expires_in":600}
+#    (real OAuth servers use a form body; this works too:)
+#    curl -X POST $BASE/api/auth/token -d "grant_type=password&username=priya.sharma@example.com&password=Test@1234"
+
+# 2. use it
+curl $BASE/api/profiles -H "Authorization: Bearer <access_token>"
+```
+
+| Header | When | Value |
+|---|---|---|
+| `Authorization` | every profile call while token mode is on | `Bearer <access_token>` |
+| `Content-Type` | any request with a JSON body | `application/json` (form token call: `application/x-www-form-urlencoded`) |
+| `Accept` | optional | `application/json` |
+
+Error codes to show: no header → 401 `UNAUTHORIZED`; made-up token → 401 `INVALID_TOKEN`; old token → 401 `TOKEN_EXPIRED` (request a new one); wrong scheme such as `Basic` → 401 `UNAUTHORIZED`.
+
+**Teacher controls** (Inspector → *Token settings*, or `PUT /api/admin/settings` with the `X-Admin-Key` header when `ADMIN_KEY` is set): switch token mode on or off, and set the token lifetime from 5 s to 24 h. Set 30 s to let students watch a token expire. The environment variables `REQUIRE_TOKEN=0` and `TOKEN_TTL_SECONDS=…` set the starting values.
 
 **The order of checks is always the same for update calls**, so students can predict the status code: 405/404 route → 415/400 body format → 401 token → 400 path id → 404 not found → 403 not yours → 400 body fields → 409/422 business rules.
 
@@ -105,8 +134,9 @@ mvn test -Dtest=AuthApiTest                      # one class only
 | `NegativeApiTest` | 401/403/404/405/415, malformed JSON, status-code matrix, response time |
 | `InterestFlowApiTest` | A two-user workflow with ordered steps |
 | `ContractApiTest` | JSON-schema validation, POJO deserialization, headers |
+| `TokenApiTest` | Requesting a token (JSON and form), the `Authorization` header, 401 variants, logout |
 
-`BaseApiTest` shows a reusable `RequestSpecification` and the helper methods. All tests create their own users and avoid exact counts, so many students can run them against the same server at once. Use `-DresetData=true` only when you are the only one on the server.
+`BaseApiTest` shows a reusable `RequestSpecification`, an `authSpec` that already carries the Bearer token, and the helper methods. All tests create their own users and avoid exact counts, so many students can run them against the same server at once. Use `-DresetData=true` only when you are the only one on the server.
 
 ## 5. A 45-minute teaching script
 
@@ -127,14 +157,15 @@ mvn test -Dtest=AuthApiTest                      # one class only
 7. Write a data-driven test (`@CsvSource`) for 8 invalid register bodies, each with the expected field in `error.details.field`.
 8. Use `Response.time()` on `/api/debug/delay/2000` and assert that a 1 second limit would fail.
 9. Extend `profile-response-schema.json` so an invalid `gender` fails validation, then break the server response on purpose to see the schema test catch it.
-10. Find the "bug" in the contract: which endpoints return `Location`, and which should but do not? (`POST /api/auth/register` returns `/api/auth/me`. Is that correct REST?)
+10. Request a token, call `GET /api/profiles` with it, then ask your teacher for a 30 s lifetime and write a test that waits, expects 401 `TOKEN_EXPIRED`, then gets a new token and succeeds.
+11. Find the "bug" in the contract: which endpoints return `Location`, and which should but do not? (`POST /api/auth/register` returns `/api/auth/me`. Is that correct REST?)
 
 ## 7. Files
 
 ```
 server.js               the whole API (no dependencies)
 public/index.html       the app and the Inspector
-smoke-test.js           node smoke-test.js  → 52 checks of the API (server must be running)
+smoke-test.js           node smoke-test.js  → 66 checks of the API (server must be running)
 rest-assured-tests/     Maven project with the sample tests
 ```
 

@@ -14,19 +14,20 @@ import static org.hamcrest.Matchers.*;
 /** Lesson 4: negative testing. Good testers spend as much time on what should fail as on what should work. */
 class NegativeApiTest extends BaseApiTest {
 
-    @ParameterizedTest(name = "{0} {1} returns {2}")
+    @ParameterizedTest(name = "{0} {1} (token: {3}) returns {2}")
     @CsvSource({
-            "GET,    /api/profiles/9999,        404",
-            "GET,    /api/profiles/abc,         400",
-            "GET,    /api/does-not-exist,       404",
-            "DELETE, /api/profiles,             405",
-            "GET,    /api/auth/me,              401",
-            "GET,    /api/debug/status/418,     418",
-            "GET,    /api/debug/status/503,     503",
+            "GET,    /api/profiles/9999,        404, true",
+            "GET,    /api/profiles/abc,         400, true",
+            "GET,    /api/profiles/1,           401, false",
+            "GET,    /api/does-not-exist,       404, false",
+            "DELETE, /api/profiles,             405, false",
+            "GET,    /api/auth/me,              401, false",
+            "GET,    /api/debug/status/418,     418, false",
+            "GET,    /api/debug/status/503,     503, false",
     })
     @DisplayName("status code matrix")
-    void statusCodeMatrix(String method, String path, int expected) {
-        given().spec(spec)
+    void statusCodeMatrix(String method, String path, int expected, boolean withToken) {
+        given().spec(withToken ? authSpec : spec)
         .when()
                 .request(method, path)
         .then()
@@ -105,7 +106,7 @@ class NegativeApiTest extends BaseApiTest {
                 .body("error.code", equalTo("FORBIDDEN"));
 
         // and the profile is still there
-        given().spec(spec).when().get("/api/profiles/{id}", ownerProfile).then().statusCode(200);
+        given().spec(authSpec).when().get("/api/profiles/{id}", ownerProfile).then().statusCode(200);
     }
 
     @Test

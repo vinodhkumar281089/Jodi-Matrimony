@@ -26,6 +26,11 @@ const DEMO_PASSWORD = 'Test@1234';
 // Hosting on the public internet (Render, etc.): set PUBLIC_MODE=1 and ADMIN_KEY=<secret>.
 const PUBLIC_MODE = process.env.PUBLIC_MODE === '1';
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
+// Teacher-adjustable at runtime (PUT /api/admin/settings). Defaults can come from the environment.
+const settings = {
+  requireToken: process.env.REQUIRE_TOKEN !== '0',
+  tokenTtlSeconds: Math.min(Math.max(parseInt(process.env.TOKEN_TTL_SECONDS, 10) || 600, 5), 86400),
+};
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowIso = () => new Date().toISOString();
@@ -99,7 +104,14 @@ const SEED = [
 ];
 
 let db;
-const sessions = new Map(); // token -> userId
+const sessions = new Map(); // token -> { userId, expiresAt }
+function issueToken(userId) {
+  const token = crypto.randomBytes(16).toString('hex');
+  sessions.set(token, { userId, expiresAt: Date.now() + settings.tokenTtlSeconds * 1000 });
+  return token;
+}
+// Forget tokens that expired more than an hour ago (recent ones stay so we can answer TOKEN_EXPIRED).
+setInterval(() => { const cut = Date.now() - 3600_000; for (const [t, x] of sessions) if (x.expiresAt < cut) sessions.delete(t); }, 60_000).unref();
 
 function freshDb() {
   const t = nowIso();
@@ -138,7 +150,7 @@ function snapshot() {
     users: db.users.map((u) => ({ ...u, passwordHash: u.passwordHash.slice(0, 16) + '…' })),
     profiles: db.profiles.map((p) => ({ ...p })),
     interests: db.interests.map((i) => ({ ...i })),
-    sessions: [...sessions].map(([token, userId]) => ({ token: token.slice(0, 8) + '…', userId })),
+    sessions: [...sessions].map(([token, x]) => ({ token: token.slice(0, 8) + '…', userId: x.userId, expiresAt: new Date(x.expiresAt).toISOString() })),
   };
 }
 
@@ -186,7 +198,7 @@ function redact(v) {
 const maskToken = (t) => (typeof t === 'string' && t.length > 8 ? t.slice(0, 6) + '…(masked)' : t);
 function maskTokens(v) {
   if (Array.isArray(v)) return v.map(maskTokens);
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'token' ? maskToken(x) : maskTokens(x)]));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, (k === 'token' || k === 'access_token') ? maskToken(x) : maskTokens(x)]));
   return v;
 }
 // On a shared public server the Inspector must never leak other people's tokens.
@@ -231,7 +243,9 @@ async function validate(ctx, body, rules, { partial = false } = {}) {
       continue;
     }
     if (v === null) { errors.push({ field: key, message: 'must not be null' }); continue; }
-    if (rule.type === 'integer') {
+    if (rule.type === 'boolean') {
+      if (typeof v !== 'boolean') { errors.push({ field: key, message: 'must be true or false' }); continue; }
+    } else if (rule.type === 'integer') {
       if (typeof v !== 'number' || !Number.isInteger(v)) { errors.push({ field: key, message: 'must be an integer' }); continue; }
       if (rule.min !== undefined && v < rule.min) { errors.push({ field: key, message: `must be at least ${rule.min}` }); continue; }
       if (rule.max !== undefined && v > rule.max) { errors.push({ field: key, message: `must be at most ${rule.max}` }); continue; }
@@ -260,15 +274,27 @@ async function requireAuth(ctx) {
     await ctx.step('auth', 'No "Authorization: Bearer <token>" header → rejected', { ok: false });
     throw new ApiError(401, 'UNAUTHORIZED', 'Missing or malformed Authorization header. Expected: Bearer <token>');
   }
-  const uid = sessions.get(m[1]);
-  const user = uid && db.users.find((u) => u.id === uid);
+  const sess = sessions.get(m[1]);
+  if (sess && sess.expiresAt <= Date.now()) {
+    await ctx.step('auth', 'Token has expired → rejected', { ok: false });
+    throw new ApiError(401, 'TOKEN_EXPIRED', 'Token has expired. Get a new one with POST /api/auth/token (or /api/auth/login).');
+  }
+  const user = sess && db.users.find((u) => u.id === sess.userId);
   if (!user) {
     await ctx.step('auth', 'Token not recognised → rejected', { ok: false });
     throw new ApiError(401, 'INVALID_TOKEN', 'Token is invalid or expired. Please log in again.');
   }
   ctx.user = user;
   ctx.token = m[1];
-  await ctx.step('auth', `Token valid → user #${user.id} (${user.name})`);
+  await ctx.step('auth', `Token valid → user #${user.id} (${user.name}), expires in ${Math.round((sess.expiresAt - Date.now()) / 1000)} s`);
+}
+
+async function adminCheck(ctx) {
+  if (ADMIN_KEY && ctx.req.headers['x-admin-key'] !== ADMIN_KEY) {
+    await ctx.step('auth', 'Missing or wrong X-Admin-Key header → rejected', { ok: false });
+    throw new ApiError(403, 'ADMIN_KEY_REQUIRED', 'Only the teacher can do this. Send the X-Admin-Key header.');
+  }
+  await ctx.step('auth', ADMIN_KEY ? 'Admin key accepted' : 'No ADMIN_KEY configured – teacher calls are open', { skipped: !ADMIN_KEY });
 }
 
 async function ownedProfile(ctx, id) {
@@ -291,9 +317,9 @@ route('GET', '/api', { quiet: true, summary: 'Endpoint catalogue' }, async () =>
     .filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => `http://${i.address}:${PORT}`);
   return R(200, {
     data: {
-      name: 'Jodi Matrimony API Lab', version: '1.0.0', demoPassword: DEMO_PASSWORD, lanUrls,
+      name: 'Jodi Matrimony API Lab', version: '1.1.0', demoPassword: DEMO_PASSWORD, lanUrls, settings: { ...settings },
       endpoints: routes.filter((r) => !r.doc.hidden).map((r) => ({
-        method: r.method, path: r.pattern, auth: !!r.doc.auth, summary: r.doc.summary, success: r.doc.ok, errors: r.doc.errors || [],
+        method: r.method, path: r.pattern, auth: r.doc.auth ? true : r.doc.gated ? 'when token mode is on' : false, summary: r.doc.summary, success: r.doc.ok, errors: r.doc.errors || [],
       })),
     },
   });
@@ -303,17 +329,29 @@ route('GET', '/api/health', { summary: 'Health check', ok: 200 }, async (ctx) =>
   return R(200, { status: 'UP', uptimeSeconds: Math.round(process.uptime()), time: nowIso() });
 });
 route('POST', '/api/admin/reset', { summary: 'Reset all data to the seed data (needs X-Admin-Key when ADMIN_KEY is set)', ok: 200, errors: [403] }, async (ctx) => {
-  if (ADMIN_KEY && ctx.req.headers['x-admin-key'] !== ADMIN_KEY) {
-    await ctx.step('auth', 'Missing or wrong X-Admin-Key header → rejected', { ok: false });
-    throw new ApiError(403, 'ADMIN_KEY_REQUIRED', 'Only the teacher can reset the data. Send the X-Admin-Key header.');
-  }
-  await ctx.step('auth', ADMIN_KEY ? 'Admin key accepted' : 'No ADMIN_KEY configured – reset is open', { skipped: !ADMIN_KEY });
+  await adminCheck(ctx);
   await ctx.step('validate', 'Nothing to validate');
   db = freshDb();
   sessions.clear();
   await ctx.step('db', 'Database re-created from seed data; all tokens revoked');
   emit('reset', {});
   return R(200, { data: { message: 'Database reset to seed data', users: db.users.length, profiles: db.profiles.length, interests: db.interests.length } });
+});
+route('GET', '/api/settings', { summary: 'Current lab settings: token mode and token lifetime', ok: 200 }, async (ctx) => {
+  await ctx.step('validate', 'Nothing to validate');
+  return R(200, { data: { ...settings, tokenEndpoint: '/api/auth/token', loginEndpoint: '/api/auth/login' } });
+});
+route('PUT', '/api/admin/settings', { summary: 'Teacher: change requireToken and/or tokenTtlSeconds (needs X-Admin-Key when ADMIN_KEY is set)', ok: 200, errors: [400, 403, 415] }, async (ctx) => {
+  await adminCheck(ctx);
+  const data = await validate(ctx, ctx.body, { requireToken: { type: 'boolean' }, tokenTtlSeconds: { type: 'integer', min: 5, max: 86400 } }, { partial: true });
+  if (Object.keys(data).length === 0) {
+    await ctx.step('validate', 'Body has no settings', { ok: false });
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Send requireToken and/or tokenTtlSeconds', [{ field: 'body', message: 'at least one setting is required' }]);
+  }
+  Object.assign(settings, data);
+  await ctx.step('db', `Settings now: requireToken=${settings.requireToken}, tokenTtlSeconds=${settings.tokenTtlSeconds} (applies to tokens issued from now on)`);
+  emit('settings', { ...settings });
+  return R(200, { data: { ...settings } });
 });
 route('GET', '/api/debug/db', { quiet: true, hidden: true, summary: 'Snapshot of the in-memory database' }, async () => R(200, { data: snapshot() }));
 route('GET', '/api/logs', { quiet: true, hidden: true, summary: 'Recent request log' }, async () => R(200, { data: logs }));
@@ -359,10 +397,32 @@ route('POST', '/api/auth/login', { summary: 'Log in and receive a bearer token',
     await ctx.step('db', 'Email/password check failed', { ok: false });
     throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
   }
-  const token = crypto.randomBytes(16).toString('hex');
-  sessions.set(token, user.id);
-  await ctx.step('db', `Password verified → session created for user #${user.id}`);
-  return R(200, { data: { token, user: { id: user.id, name: user.name, email: user.email } } });
+  const token = issueToken(user.id);
+  await ctx.step('db', `Password verified → token issued for user #${user.id}, valid ${settings.tokenTtlSeconds} s`);
+  return R(200, { data: { token, expiresIn: settings.tokenTtlSeconds, user: { id: user.id, name: user.name, email: user.email } } });
+});
+route('POST', '/api/auth/token', { allowForm: true, summary: 'OAuth-style token request. JSON {email,password} or form grant_type=password&username=…&password=…', ok: 200, errors: [400, 401] }, async (ctx) => {
+  let input = ctx.body;
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    input = { ...input };
+    if (input.username !== undefined && input.email === undefined) { input.email = input.username; delete input.username; }
+    if (input.grant_type !== undefined) {
+      if (input.grant_type !== 'password') {
+        await ctx.step('validate', `grant_type "${input.grant_type}" is not supported`, { ok: false });
+        throw new ApiError(400, 'UNSUPPORTED_GRANT_TYPE', 'Only grant_type=password is supported', [{ field: 'grant_type', message: 'must be "password"' }]);
+      }
+      delete input.grant_type;
+    }
+  }
+  const data = await validate(ctx, input, LOGIN_RULES);
+  const user = db.users.find((u) => u.email === data.email.toLowerCase());
+  if (!user || !verifyPassword(data.password, user.passwordHash)) {
+    await ctx.step('db', 'Email/password check failed', { ok: false });
+    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
+  }
+  const token = issueToken(user.id);
+  await ctx.step('db', `Password verified → access token issued for user #${user.id}, valid ${settings.tokenTtlSeconds} s`);
+  return R(200, { access_token: token, token_type: 'Bearer', expires_in: settings.tokenTtlSeconds });
 });
 route('GET', '/api/auth/me', { auth: true, summary: 'Who am I? (and which profile is mine)', ok: 200, errors: [401] }, async (ctx) => {
   await ctx.step('validate', 'Nothing to validate');
@@ -378,7 +438,7 @@ route('POST', '/api/auth/logout', { auth: true, summary: 'Invalidate the current
 });
 
 // ───────────────────────────── Routes: profiles ─────────────────────────────
-route('GET', '/api/profiles', { summary: 'Search profiles: gender, religion, maritalStatus, city, q, minAge, maxAge, sort, page, limit', ok: 200, errors: [400] }, async (ctx) => {
+route('GET', '/api/profiles', { gated: true, summary: 'Search profiles: gender, religion, maritalStatus, city, q, minAge, maxAge, sort, page, limit', ok: 200, errors: [400, 401] }, async (ctx) => {
   const q = ctx.query;
   const errors = [];
   const int = (name, min, max, def) => {
@@ -432,7 +492,7 @@ route('GET', '/api/profiles', { summary: 'Search profiles: gender, religion, mar
   return R(200, { data: items.map(publicProfile), meta: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) } }, { 'X-Total-Count': String(total) });
 });
 
-route('GET', '/api/profiles/:id', { summary: 'Get one profile', ok: 200, errors: [400, 404] }, async (ctx) => {
+route('GET', '/api/profiles/:id', { gated: true, summary: 'Get one profile', ok: 200, errors: [400, 401, 404] }, async (ctx) => {
   const id = await pathId(ctx);
   const p = db.profiles.find((x) => x.id === id);
   await ctx.step('db', `SELECT * FROM profiles WHERE id=${id} → ${p ? '1 row' : '0 rows'}`, { ok: !!p });
@@ -641,17 +701,21 @@ async function handleApi(req, res, url, pathname) {
     }
     if (['POST', 'PUT', 'PATCH'].includes(method) && ctx.rawBody.trim()) {
       const ct = req.headers['content-type'] || '';
-      if (!/json/i.test(ct)) {
-        await ctx.step('received', `Content-Type "${ct || 'none'}" is not application/json`, { ok: false });
-        throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json');
-      }
-      try { ctx.body = JSON.parse(ctx.rawBody); } catch {
-        await ctx.step('received', 'Body is not valid JSON', { ok: false });
-        throw new ApiError(400, 'INVALID_JSON', 'Request body is not valid JSON');
+      if (matched.doc.allowForm && /application\/x-www-form-urlencoded/i.test(ct)) {
+        ctx.body = Object.fromEntries(new URLSearchParams(ctx.rawBody));
+      } else {
+        if (!/json/i.test(ct)) {
+          await ctx.step('received', `Content-Type "${ct || 'none'}" is not application/json`, { ok: false });
+          throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', matched.doc.allowForm ? 'Content-Type must be application/json or application/x-www-form-urlencoded' : 'Content-Type must be application/json');
+        }
+        try { ctx.body = JSON.parse(ctx.rawBody); } catch {
+          await ctx.step('received', 'Body is not valid JSON', { ok: false });
+          throw new ApiError(400, 'INVALID_JSON', 'Request body is not valid JSON');
+        }
       }
     }
-    if (matched.doc.auth) await requireAuth(ctx);
-    else await ctx.step('auth', 'Public endpoint – no token needed', { skipped: true });
+    if (matched.doc.auth || (matched.doc.gated && settings.requireToken)) await requireAuth(ctx);
+    else await ctx.step('auth', matched.doc.gated ? 'Token mode is off – this read is public' : 'Public endpoint – no token needed', { skipped: true });
     reply = await matched.handler(ctx);
   } catch (err) {
     if (err instanceof ApiError) {
@@ -725,6 +789,7 @@ server.listen(PORT, HOST, () => {
   console.log('\n  Jodi · Matrimony API Lab is running' + (PUBLIC_MODE ? ' (public mode)' : ''));
   console.log(`  Web app + inspector : http://localhost:${PORT}`);
   if (lan.length) console.log(`  Students (same Wi-Fi): ${lan.join('  ')}`);
+  console.log(`  Token mode          : ${settings.requireToken ? 'ON (profile calls need a Bearer token)' : 'off'}, tokens last ${settings.tokenTtlSeconds} s`);
   console.log(`  Demo login          : priya.sharma@example.com / ${DEMO_PASSWORD}`);
   console.log('  Reset data          : POST /api/admin/reset\n');
 });

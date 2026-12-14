@@ -16,7 +16,7 @@ class ContractApiTest extends BaseApiTest {
     @Test
     @DisplayName("GET /api/profiles/1 matches the JSON schema")
     void responseMatchesSchema() {
-        given().spec(spec)
+        given().spec(authSpec)
         .when()
                 .get("/api/profiles/1")
         .then()
@@ -27,7 +27,7 @@ class ContractApiTest extends BaseApiTest {
     @Test
     @DisplayName("deserialize one profile into a Java object")
     void deserializeToPojo() {
-        Profile p = given().spec(spec)
+        Profile p = given().spec(authSpec)
         .when()
                 .get("/api/profiles/1")
         .then()
@@ -42,7 +42,7 @@ class ContractApiTest extends BaseApiTest {
     @Test
     @DisplayName("deserialize a list and check a rule across every element")
     void deserializeList() {
-        List<Profile> all = given().spec(spec)
+        List<Profile> all = given().spec(authSpec)
                 .queryParam("limit", 50)
         .when()
                 .get("/api/profiles")
@@ -60,7 +60,7 @@ class ContractApiTest extends BaseApiTest {
     @Test
     @DisplayName("listing responds quickly")
     void responseTime() {
-        given().spec(spec)
+        given().spec(authSpec)
         .when()
                 .get("/api/profiles")
         .then()
@@ -71,7 +71,7 @@ class ContractApiTest extends BaseApiTest {
     @Test
     @DisplayName("response headers carry useful metadata")
     void headers() {
-        given().spec(spec)
+        given().spec(authSpec)
         .when()
                 .get("/api/profiles")
         .then()

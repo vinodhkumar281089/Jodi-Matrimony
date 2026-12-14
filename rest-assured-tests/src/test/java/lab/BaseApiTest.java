@@ -29,6 +29,12 @@ public abstract class BaseApiTest {
     /** Reusable "given" part: base URL, JSON in, JSON out. Start every test with given().spec(spec). */
     protected static RequestSpecification spec;
 
+    /**
+     * Same as spec, plus "Authorization: Bearer <token>". Profile reads need a token while the teacher's
+     * token mode is on (the default), so most GET tests use given().spec(authSpec).
+     */
+    protected static RequestSpecification authSpec;
+
     @BeforeAll
     static void configure() {
         String baseUrl = System.getProperty("baseUrl", "http://localhost:3000");
@@ -61,6 +67,12 @@ public abstract class BaseApiTest {
             String adminKey = System.getProperty("adminKey", "");
             given().header("X-Admin-Key", adminKey).when().post("/api/admin/reset").then().statusCode(200);
         }
+
+        // Every test class gets its own throw-away user and token (valid 10 minutes by default).
+        String readerToken = registerAndLogin(uniqueEmail());
+        authSpec = new RequestSpecBuilder().addRequestSpecification(spec)
+                .addHeader("Authorization", "Bearer " + readerToken)
+                .build();
     }
 
     // ---------- helpers used by several test classes ----------

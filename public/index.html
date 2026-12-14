@@ -125,6 +125,8 @@ label.f.bad input,label.f.bad select,label.f.bad textarea{border-color:var(--bad
 .dot{width:9px;height:9px;border-radius:50%;background:#6b3b37;display:inline-block}
 .dot.on{background:#46d08a;box-shadow:0 0 0 3px rgba(70,208,138,.18)}
 .base{font:12px var(--mono);color:var(--dvmuted);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill-tok{font:12px var(--mono);padding:3px 9px;border-radius:99px;background:#2a2412;color:var(--haldi);border:1px solid #4a3d14;cursor:pointer}
+.pill-tok.off{background:var(--dv3);color:var(--dvmuted);border-color:var(--dvline)}
 .base code{background:var(--dv3);padding:2px 7px;border-radius:5px;color:var(--dvink);cursor:pointer}
 .dv-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-left:auto}
 .dv-tools select,.dv-tools button,.dbtn{background:var(--dv3);border:1px solid var(--dvline);color:var(--dvink);border-radius:7px;padding:4px 9px;font-size:12px;cursor:pointer}
@@ -260,11 +262,13 @@ table.db tr.chg td{animation:rowChg 2.2s ease-out}
         <label title="Pause between each server step so the class can follow along">Slow motion
           <select id="slowSel"><option value="0">off</option><option value="500">0.5 s / step</option><option value="1000">1 s / step</option><option value="2000">2 s / step</option></select>
         </label>
+        <button id="btnSettings" title="Token mode and token lifetime (teacher)">Token settings</button>
         <button id="btnClear" title="Clear the call list">Clear calls</button>
         <button id="btnReset" title="POST /api/admin/reset – restore the seed data">Reset data</button>
       </div>
     </div>
     <div class="base" id="baseInfo"></div>
+    <div class="base"><span class="pill-tok" id="tokPill" title="Click to change (teacher)">Token mode: loading…</span></div>
   </div>
 
   <div class="pipe" aria-label="Request pipeline">
@@ -344,7 +348,11 @@ async function api(method, path, body, opts = {}) {
     const text = await res.text();
     let json = null;
     if (text) { try { json = JSON.parse(text); } catch {} }
-    if (res.status === 401 && state.token && opts.auth !== false && !opts.keepSession) { setSession(null); toast('Your session ended. Log in again.', 'warn', '401'); }
+    if (res.status === 401 && state.token && opts.auth !== false && !opts.keepSession) {
+      const expired = json && json.error && json.error.code === 'TOKEN_EXPIRED';
+      setSession(null);
+      toast(expired ? 'Your token expired. Log in again to get a new one.' : 'Your session ended. Log in again.', 'warn', '401');
+    }
     return { ok: res.ok, status: res.status, json };
   } catch {
     toast('Cannot reach the server. Is `node server.js` still running?', 'bad');
@@ -515,9 +523,14 @@ async function loadProfiles(page) {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(filters)) if (v !== '' && !(k === 'sort' && v === 'id')) params.set(k, v);
   params.set('page', page); params.set('limit', 6);
-  const r = await api('GET', '/api/profiles?' + params, undefined, { auth: false });
+  const r = await api('GET', '/api/profiles?' + params);
   const out = $('#results');
   if (!out) return;
+  if (r.status === 401) {
+    out.innerHTML = `<div class="empty"><h3>Log in to browse profiles</h3><p>Token mode is on, so every profile call needs a token in the Authorization header. Log in to get one, then watch it travel with each request on the right.</p><button class="btn" id="goLogin2"><span class="verb">POST</span>Log in</button></div>`;
+    $('#goLogin2').onclick = () => openAuth('login');
+    return;
+  }
   if (!r.ok) {
     const det = (r.json && r.json.error && r.json.error.details) || [];
     out.innerHTML = `<div class="banner bad"><b>${esc(errText(r.json))}</b> (HTTP ${r.status})<ul>${det.map((d) => `<li>${esc(d.field)} ${esc(d.message)}</li>`).join('')}</ul></div>`;
@@ -536,7 +549,7 @@ async function onResultsClick(e) {
   const id = Number(b.dataset.id);
   if (b.dataset.act === 'page') return loadProfiles(Number(b.dataset.page));
   if (b.dataset.act === 'view') {
-    const r = await api('GET', `/api/profiles/${id}`, undefined, { auth: false });
+    const r = await api('GET', `/api/profiles/${id}`);
     if (!r.ok) return statusToast(r, '');
     const p = r.json.data;
     const m = openModal(`<div class="pcard" style="border:0;padding:0">${profileCard(p).replace(/<article[^>]*>|<\/article>/g, '').replace(/<div class="pc-actions">[\s\S]*<\/div>\s*$/, '')}</div>
@@ -590,7 +603,7 @@ async function viewProfile() {
   await refreshMe();
   let p = null;
   if (state.profileId) {
-    const r = await api('GET', `/api/profiles/${state.profileId}`, undefined, { auth: false });
+    const r = await api('GET', `/api/profiles/${state.profileId}`);
     if (r.ok) p = r.json.data;
   }
   const has = !!p;
@@ -688,25 +701,31 @@ function restAssuredSnippet(rec) {
   let masked = false;
   const unmask = (v) => { if (Array.isArray(v)) return v.map(unmask); if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => (x === '********' ? (masked = true, [k, 'Test@1234']) : [k, unmask(x)]))); return v; };
   body = unmask(body);
+  const isForm = /x-www-form-urlencoded/i.test(reqH['content-type'] || '');
+  if (isForm && typeof body === 'string') body = unmask(Object.fromEntries(new URLSearchParams(body)));
 
   const rb = res.body;
   let extract = null;
   if (rb && rb.data && rb.data.token) extract = ['String token', 'data.token'];
+  else if (rb && rb.access_token) extract = ['String token', 'access_token'];
   else if (res.status === 201 && rb && rb.data && rb.data.id != null) extract = [rec.path.includes('/interests') ? 'int interestId' : rec.path.includes('/profiles') ? 'int profileId' : 'int userId', 'data.id'];
 
   const L = [];
-  if (token) L.push('// token: String returned by the login call  →  .extract().path("data.token")');
+  if (token) L.push('// token: String from a login call (.extract().path("data.token")) or a token call (.extract().path("access_token"))');
   if (masked) L.push('// the password is masked in the log; Test@1234 is the demo password, use the real one');
   L.push((extract ? `${extract[0]} = ` : '') + 'given()');
   L.push(`    .baseUri(${javaStr(location.origin)})`);
   if (token) L.push('    .header("Authorization", "Bearer " + token)');
   const ct = reqH['content-type'];
-  if (body !== undefined) L.push(!ct || /json/i.test(ct) ? '    .contentType(ContentType.JSON)' : `    .contentType(${javaStr(ct.split(';')[0])})`);
+  if (isForm) L.push('    .contentType(ContentType.URLENC)');
+  else if (body !== undefined) L.push(!ct || /json/i.test(ct) ? '    .contentType(ContentType.JSON)' : `    .contentType(${javaStr(ct.split(';')[0])})`);
   else if (ct) L.push(`    .contentType(${javaStr(ct.split(';')[0])})`);
   for (const [k, v] of Object.entries(reqH)) if (!SKIP_H.has(k) && !k.startsWith('sec-')) L.push(`    .header(${javaStr(k)}, ${javaStr(v)})`);
   for (const [n, v] of pathParams) L.push(`    .pathParam(${javaStr(n)}, ${v})`);
   for (const [k, v] of u.searchParams) L.push(`    .queryParam(${javaStr(k)}, ${javaStr(v)})`);
-  if (body !== undefined) {
+  if (isForm && body && typeof body === 'object') {
+    for (const [k, v] of Object.entries(body)) L.push(`    .formParam(${javaStr(k)}, ${javaStr(v)})`);
+  } else if (body !== undefined) {
     if (typeof body === 'string') L.push(`    .body(${javaStr(body)})`);
     else { L.push('    .body("""'); JSON.stringify(body, null, 2).split('\n').forEach((l) => L.push('        ' + l.replace(/\\/g, '\\\\').replace(/"""/g, '\\"\\"\\"'))); L.push('        """)'); }
   }
@@ -736,6 +755,8 @@ function restAssuredSnippet(rec) {
     if (rb.data.token) A.push('.body("data.token", notNullValue())');
     else if (rb.data.id !== undefined) A.push('.body("data.id", notNullValue())');
     for (const [p, v] of leaves(rb.data).filter(([p]) => !/token$/.test(p)).slice(0, 3)) A.push(`.body("data.${p}", ${matcher(v)})`);
+  } else if (rb.access_token) {
+    A.push('.body("access_token", notNullValue())', '.body("token_type", equalTo("Bearer"))', '.body("expires_in", greaterThan(0))');
   } else if (rb.status) A.push(`.body("status", equalTo(${javaStr(rb.status)}))`);
   A.forEach((a, i) => L.push('    ' + a + (!extract && i === A.length - 1 ? ';' : '')));
   if (extract) L.push(`    .extract().path(${javaStr(extract[1])});`);
@@ -899,25 +920,32 @@ function renderDb(snap) {
 /* ═══════════════════════════ Inspector: playground ═══════════════════════════ */
 const ownId = () => state.profileId || 1;
 const PRESETS = [
-  { g: 'Happy path', l: 'Health check', m: 'GET', p: '/api/health', exp: 200 },
-  { g: 'Happy path', l: 'Chennai profiles', m: 'GET', p: '/api/profiles?city=Chennai', exp: 200 },
-  { g: 'Happy path', l: 'Women aged 25 to 30, oldest first', m: 'GET', p: '/api/profiles?gender=Female&minAge=25&maxAge=30&sort=-age', exp: 200 },
-  { g: 'Happy path', l: 'Get profile 1', m: 'GET', p: '/api/profiles/1', exp: 200 },
-  { g: 'Happy path', l: 'Log in as Priya', m: 'POST', p: '/api/auth/login', b: { email: 'priya.sharma@example.com', password: 'Test@1234' }, auth: false, exp: 200 },
+  { g: 'Get a token', l: 'Token: JSON body (POST /api/auth/token)', m: 'POST', p: '/api/auth/token', b: { email: 'priya.sharma@example.com', password: 'Test@1234' }, auth: false, exp: 200 },
+  { g: 'Get a token', l: 'Token: form-urlencoded, OAuth style', m: 'POST', p: '/api/auth/token', raw: 'grant_type=password&username=priya.sharma%40example.com&password=Test%401234', h: 'Content-Type: application/x-www-form-urlencoded', auth: false, exp: 200 },
+  { g: 'Get a token', l: 'Log in (POST /api/auth/login)', m: 'POST', p: '/api/auth/login', b: { email: 'priya.sharma@example.com', password: 'Test@1234' }, auth: false, exp: 200 },
+  { g: 'Happy path', l: 'Health check (no token needed)', m: 'GET', p: '/api/health', exp: 200 },
+  { g: 'Happy path', l: 'Who am I? (needs your token)', m: 'GET', p: '/api/auth/me', auth: true, exp: 200 },
+  { g: 'Happy path', l: 'Chennai profiles (needs your token)', m: 'GET', p: '/api/profiles?city=Chennai', auth: true, exp: 200 },
+  { g: 'Happy path', l: 'Women aged 25 to 30, oldest first', m: 'GET', p: '/api/profiles?gender=Female&minAge=25&maxAge=30&sort=-age', auth: true, exp: 200 },
+  { g: 'Happy path', l: 'Get profile 1', m: 'GET', p: '/api/profiles/1', auth: true, exp: 200 },
   { g: 'Happy path', l: 'Register a new user', m: 'POST', p: '/api/auth/register', b: () => ({ name: 'Test Student', email: `student${Date.now() % 100000}@example.com`, password: 'Secret123' }), auth: false, exp: 201 },
-  { g: 'Negative tests', l: 'Register with a bad email and short password', m: 'POST', p: '/api/auth/register', b: { name: 'X', email: 'not-an-email', password: 'abc' }, auth: false, exp: 400 },
-  { g: 'Negative tests', l: 'Register an email that already exists', m: 'POST', p: '/api/auth/register', b: { name: 'Priya Again', email: 'priya.sharma@example.com', password: 'Secret123' }, auth: false, exp: 409 },
-  { g: 'Negative tests', l: 'Log in with the wrong password', m: 'POST', p: '/api/auth/login', b: { email: 'priya.sharma@example.com', password: 'wrong-pass1' }, auth: false, exp: 401 },
-  { g: 'Negative tests', l: 'Create a profile without a token', m: 'POST', p: '/api/profiles', b: { name: 'No Token', age: 25, gender: 'Female', maritalStatus: 'Never Married', religion: 'Hindu', city: 'Chennai', education: 'B.Sc', profession: 'Tester' }, auth: false, exp: 401 },
-  { g: 'Negative tests', l: 'Create a profile with invalid fields (needs login)', m: 'POST', p: '/api/profiles', b: { name: 'A', age: 15, gender: 'female', maritalStatus: 'Single', religion: 'Hindu', city: 'Chennai', education: 'B.Sc', profession: 'Tester', pet: 'dog' }, auth: true, exp: 400 },
-  { g: 'Negative tests', l: 'Get a profile that does not exist', m: 'GET', p: '/api/profiles/9999', exp: 404 },
-  { g: 'Negative tests', l: 'Get profile with id "abc"', m: 'GET', p: '/api/profiles/abc', exp: 400 },
-  { g: 'Negative tests', l: 'Search with minAge=15 and gender=robot', m: 'GET', p: '/api/profiles?minAge=15&gender=robot', exp: 400 },
-  { g: 'Negative tests', l: "Delete someone else's profile (needs login)", m: 'DELETE', p: '/api/profiles/1', auth: true, exp: 403 },
-  { g: 'Negative tests', l: 'DELETE on the profiles collection', m: 'DELETE', p: '/api/profiles', exp: 405 },
-  { g: 'Negative tests', l: 'Send an interest to yourself (needs a profile)', m: 'POST', p: () => `/api/profiles/${ownId()}/interests`, auth: true, exp: 422 },
-  { g: 'Negative tests', l: 'Send JSON with the wrong Content-Type', m: 'POST', p: '/api/auth/login', raw: '{"email":"a@b.co","password":"x"}', h: 'Content-Type: text/plain', auth: false, exp: 415 },
-  { g: 'Negative tests', l: 'Send malformed JSON', m: 'POST', p: '/api/auth/login', raw: '{"email": "a@b.co", ', h: 'Content-Type: application/json', auth: false, exp: 400 },
+  { g: 'Token negative tests', l: 'Search profiles without a token (token mode on)', m: 'GET', p: '/api/profiles?city=Chennai', auth: false, exp: 401 },
+  { g: 'Token negative tests', l: 'Made-up token', m: 'GET', p: '/api/auth/me', h: 'Authorization: Bearer 00000000000000000000000000000000', auth: false, exp: 401 },
+  { g: 'Token negative tests', l: 'Wrong scheme: Basic instead of Bearer', m: 'GET', p: '/api/auth/me', h: 'Authorization: Basic abc123', auth: false, exp: 401 },
+  { g: 'Token negative tests', l: 'Token request with an unsupported grant_type', m: 'POST', p: '/api/auth/token', raw: 'grant_type=client_credentials&username=a%40b.co&password=x', h: 'Content-Type: application/x-www-form-urlencoded', auth: false, exp: 400 },
+  { g: 'Token negative tests', l: 'Token request with the wrong password', m: 'POST', p: '/api/auth/token', b: { email: 'priya.sharma@example.com', password: 'wrong-pass1' }, auth: false, exp: 401 },
+  { g: 'Other negative tests', l: 'Register with a bad email and short password', m: 'POST', p: '/api/auth/register', b: { name: 'X', email: 'not-an-email', password: 'abc' }, auth: false, exp: 400 },
+  { g: 'Other negative tests', l: 'Register an email that already exists', m: 'POST', p: '/api/auth/register', b: { name: 'Priya Again', email: 'priya.sharma@example.com', password: 'Secret123' }, auth: false, exp: 409 },
+  { g: 'Other negative tests', l: 'Log in with the wrong password', m: 'POST', p: '/api/auth/login', b: { email: 'priya.sharma@example.com', password: 'wrong-pass1' }, auth: false, exp: 401 },
+  { g: 'Other negative tests', l: 'Create a profile with invalid fields (needs login)', m: 'POST', p: '/api/profiles', b: { name: 'A', age: 15, gender: 'female', maritalStatus: 'Single', religion: 'Hindu', city: 'Chennai', education: 'B.Sc', profession: 'Tester', pet: 'dog' }, auth: true, exp: 400 },
+  { g: 'Other negative tests', l: 'Get a profile that does not exist', m: 'GET', p: '/api/profiles/9999', auth: true, exp: 404 },
+  { g: 'Other negative tests', l: 'Get profile with id "abc"', m: 'GET', p: '/api/profiles/abc', auth: true, exp: 400 },
+  { g: 'Other negative tests', l: 'Search with minAge=15 and gender=robot', m: 'GET', p: '/api/profiles?minAge=15&gender=robot', auth: true, exp: 400 },
+  { g: 'Other negative tests', l: "Delete someone else's profile (needs login)", m: 'DELETE', p: '/api/profiles/1', auth: true, exp: 403 },
+  { g: 'Other negative tests', l: 'DELETE on the profiles collection', m: 'DELETE', p: '/api/profiles', exp: 405 },
+  { g: 'Other negative tests', l: 'Send an interest to yourself (needs a profile)', m: 'POST', p: () => `/api/profiles/${ownId()}/interests`, auth: true, exp: 422 },
+  { g: 'Other negative tests', l: 'Send JSON with the wrong Content-Type', m: 'POST', p: '/api/auth/login', raw: '{"email":"a@b.co","password":"x"}', h: 'Content-Type: text/plain', auth: false, exp: 415 },
+  { g: 'Other negative tests', l: 'Send malformed JSON', m: 'POST', p: '/api/auth/login', raw: '{"email": "a@b.co", ', h: 'Content-Type: application/json', auth: false, exp: 400 },
   { g: 'Test helpers', l: 'Force a 503 response', m: 'GET', p: '/api/debug/status/503', exp: 503 },
   { g: 'Test helpers', l: 'Slow response (3 s), for timeout tests', m: 'GET', p: '/api/debug/delay/3000', exp: 200 },
 ];
@@ -1032,8 +1060,47 @@ function connectEvents() {
   });
   es.addEventListener('end', (e) => { const rec = j(e); upsertCall(rec, false); pipeEnd(rec); });
   es.addEventListener('db', (e) => renderDb(j(e).data ?? j(e)));
+  es.addEventListener('settings', (e) => { renderPill(j(e)); });
   es.addEventListener('reset', () => { setSession(null); toast('Data was reset. Everyone is logged out.', 'warn'); show(state.view); });
 }
+function fmtTtl(sec) { return sec % 3600 === 0 ? `${sec / 3600} h` : sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`; }
+function renderPill(st) {
+  state.settings = st;
+  const el = $('#tokPill');
+  el.classList.toggle('off', !st.requireToken);
+  el.textContent = st.requireToken ? `Token required · lasts ${fmtTtl(st.tokenTtlSeconds)} · POST /api/auth/token` : `Token mode off · profile reads are public`;
+}
+async function loadSettings() { try { renderPill((await (await fetch('/api/settings')).json()).data); } catch {} }
+function openSettings() {
+  const st = state.settings || { requireToken: true, tokenTtlSeconds: 600 };
+  const m = openModal(`<h3>Token settings (teacher)</h3>
+    <form id="stForm" novalidate>
+      <label class="f" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" name="requireToken" style="width:auto" ${st.requireToken ? 'checked' : ''}> Require a token for profile calls</label>
+      <label class="f">Token lifetime in seconds (5 to 86400)<input name="tokenTtlSeconds" inputmode="numeric" value="${st.tokenTtlSeconds}"></label>
+      <p class="quick">Try 30 seconds in class: students request a token, wait, and watch the same call fail with 401 TOKEN_EXPIRED. The new lifetime applies to tokens issued from now on.</p>
+      <div class="pc-actions"><button type="button" class="btn ghost" id="stCancel">Cancel</button><button class="btn" type="submit"><span class="verb">PUT</span>Save settings</button></div>
+    </form>`);
+  $('#stCancel', m).onclick = closeModal;
+  $('#stForm', m).onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const raw = f.tokenTtlSeconds.value.trim();
+    const body = { requireToken: f.requireToken.checked, tokenTtlSeconds: /^\d+$/.test(raw) ? Number(raw) : raw };
+    const send = async (key) => {
+      busy(1);
+      try {
+        const res = await fetch('/api/admin/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Client': 'matrimony-ui', ...(key ? { 'X-Admin-Key': key } : {}) }, body: JSON.stringify(body) });
+        return { ok: res.ok, status: res.status, json: await res.json().catch(() => null) };
+      } finally { busy(-1); }
+    };
+    let r = await send('');
+    if (r.status === 403) { const key = prompt('Teacher admin key:'); if (!key) return; r = await send(key); }
+    if (r.ok) { closeModal(); toast('Token settings saved', 'ok', '200'); show(state.view); } else { showErrors(f, r.json); statusToast(r, ''); }
+  };
+}
+$('#btnSettings').onclick = openSettings;
+$('#tokPill').onclick = openSettings;
+
 async function loadBaseInfo() {
   let lan = [];
   try { lan = (await (await fetch('/api')).json()).data.lanUrls || []; } catch {}
@@ -1045,6 +1112,7 @@ async function loadBaseInfo() {
 renderWho();
 buildPlayground();
 loadBaseInfo();
+loadSettings();
 connectEvents();
 (async () => { await refreshMe(); if (state.token && !state.user) setSession(null); show('browse'); })();
 </script>
