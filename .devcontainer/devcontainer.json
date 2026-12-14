@@ -1,0 +1,13 @@
+{
+  "name": "Jodi Matrimony API Lab",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:20",
+  "containerEnv": { "PUBLIC_MODE": "1" },
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "Jodi app + API", "onAutoForward": "notify" }
+  },
+  "postStartCommand": "nohup node server.js > /tmp/server.log 2>&1 &",
+  "customizations": {
+    "codespaces": { "openFiles": ["HOSTING-CODESPACES.md"] }
+  }
+}
