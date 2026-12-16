@@ -305,6 +305,32 @@ table.db tr.chg td{animation:rowChg 2.2s ease-out}
 .jc.seen .stampg,.jc.act .stampg{opacity:1;animation:thump .5s ease-out}
 @keyframes thump{0%{transform:scale(2.2) rotate(-18deg);opacity:0}70%{transform:scale(.92) rotate(-8deg);opacity:1}100%{transform:scale(1) rotate(-8deg)}}
 .jy-h{font:700 12px var(--sans);color:var(--dvmuted);margin:4px 2px 8px}
+
+.saybub{box-sizing:border-box;width:100%;height:100%;background:#f4f1e4;color:#1b231e;border-radius:9px;padding:2px 8px;font:700 11px/1.15 var(--sans);display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px solid #cfc9a8}
+.saybub.bad{background:#fde3df;border-color:#e59a92}
+#jyBub{transition:x .35s,y .35s,opacity .25s;pointer-events:none}
+.jc.seen:not(.spoke) .mark{opacity:0}
+.jc .mark2{opacity:0}
+.jc.fail.spoke .mark2{opacity:1}
+.jc.fail.spoke .mark{opacity:0!important}
+.jc:not(.stamped) .stampg{opacity:0!important}
+.jc.listen .body{filter:drop-shadow(0 0 7px rgba(240,180,41,.75))}
+.jc.act{opacity:1}
+.jc.act .lbl{fill:#f0b429}
+.jy-ctl{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.jy-ctl .dbtn[disabled]{opacity:.4;cursor:default}
+.jy-talk{background:var(--dv2);border:1px solid var(--dvline);border-radius:12px;padding:11px 14px;margin-bottom:8px;min-height:104px}
+.jy-talk .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
+.jy-talk .dot{width:11px;height:11px;border-radius:50%}
+.jy-talk .to{color:var(--dvmuted)}
+.jy-talk .tagc{font-size:10.5px;background:#2a2412;color:var(--haldi);border:1px solid #5a4a14;border-radius:99px;padding:1px 8px}
+.jy-talk .step{margin-left:auto;color:var(--dvmuted);font:11px var(--mono)}
+.jy-talk .line{font:500 15.5px/1.5 var(--serif);color:var(--dvink);margin-top:6px}
+.jy-talk .line.bad{color:#ffb3a9}
+.jy-talk .mspill{margin-top:7px;font-size:12px;color:var(--dvmuted)}
+.jy-talk .mspill b{font:700 12px var(--mono);background:var(--dv3);color:var(--haldi);border-radius:99px;padding:2px 9px}
+.jy-log{max-height:120px;overflow:auto;border:1px solid var(--dvline);border-radius:10px;background:#0b100d;padding:6px 10px;margin-bottom:12px;font-size:11.5px;color:var(--dvmuted)}
+.jy-log .lg{padding:1.5px 0}.jy-log .lg b{font-weight:700}.jy-log .lg.cur{color:var(--dvink)}.jy-log .lg.bad{color:#ffb3a9}.jy-log .lg span{font:11px var(--mono);color:var(--haldi);margin-left:4px}
 </style>
 </head>
 <body>
@@ -1118,7 +1144,7 @@ function grabTiming(id, url) {
     if (jy.rec && jy.rec.id === Number(id) && !jy.playing && !$('#pane-journey').hidden) renderJourney(false);
   }, 40);
 }
-const jy = { rec: null, follow: true, speed: 1, playing: false, run: 0 };
+const jy = { rec: null, follow: true, speed: 1, playing: false, run: 0, i: 0, auto: false, cold: true, beats: [] };
 const JY_COL = { dns: '#7aa2ff', connect: '#9b8cff', travel: '#52b6ff', gate: '#f2b04a', papi: '#46d08a', sapi: '#c09bff', reply: '#ff9e7a' };
 const fmtMs = (ms) => (ms == null ? '–' : ms < 1 ? '<1 ms' : (ms < 10 ? ms.toFixed(1) : Math.round(ms)) + ' ms');
 const fmtB = (n) => (n < 1024 ? n + ' bytes' : (n / 1024).toFixed(1) + ' KB');
@@ -1194,88 +1220,247 @@ function buildJourney(rec) {
   return { stops, segs, ct, serverMs, total: ct ? ct.total : serverMs };
 }
 
-/* ───────── Journey: the cast of people ───────── */
-const CELL_W = 240, CELL_H = 150;
-const JY_CELLS = [[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [0, 1], [0, 2], [1, 2], [2, 2]]; // a snake: left to right, right to left, left to right
-const JY_ROLE = ['You', 'Directory operator', 'Receptionist', 'Parcel packer', 'Delivery boy', 'Security guard', 'Clerk (PAPI)', 'Archivist (SAPI)', 'Reply postman'];
-const SKIN = ['#e8b48a', '#c98a5e', '#f0c7a0', '#a9704a', '#d9a077', '#e8b48a', '#c98a5e', '#f0c7a0', '#a9704a'];
-const SHIRT = ['#4f8cff', '#7a6bff', '#3aa89a', '#f08a3c', '#f2c230', '#3b4a6b', '#46a35e', '#8d6bc0', '#e0624d'];
+/* ───────── Journey: the story (people talking and handing the request on) ───────── */
+const CW = 180, CH = 120, MX = 22;
+const JY_CAST = [
+  { n: 'You (the browser)', c: '#4f8cff', sk: '#e8b48a', z: 0 }, { n: 'Header clerk', c: '#2f9aa8', sk: '#c98a5e', z: 0 }, { n: 'Body packer', c: '#f08a3c', sk: '#f0c7a0', z: 0 }, { n: 'Sealer', c: '#c2548f', sk: '#a9704a', z: 0 },
+  { n: 'IP finder', c: '#7a6bff', sk: '#d9a077', z: 1 }, { n: 'Root server', c: '#5a6b8c', sk: '#e8b48a', z: 1 }, { n: 'TLD server', c: '#2f8f7a', sk: '#c98a5e', z: 1 }, { n: 'Name server', c: '#c9a227', sk: '#f0c7a0', z: 1 },
+  { n: 'Home router', c: '#3f9d58', sk: '#a9704a', z: 2 }, { n: 'Internet provider', c: '#34527f', sk: '#d9a077', z: 2 }, { n: 'Delivery boy', c: '#f2c230', sk: '#e8b48a', z: 2 }, { n: 'Front desk', c: '#3aa89a', sk: '#c98a5e', z: 2 },
+  { n: 'Security guard', c: '#3b4a6b', sk: '#f0c7a0', z: 3 }, { n: 'Clerk (PAPI)', c: '#46a35e', sk: '#a9704a', z: 3 }, { n: 'Archivist (SAPI)', c: '#8d6bc0', sk: '#d9a077', z: 3 }, { n: 'Reply postman', c: '#e0624d', sk: '#e8b48a', z: 3 },
+];
+const JY_ZONE = ['Your computer', 'DNS lookup', 'Road and door', 'Inside the API'];
+const jyPos = (k) => ({ x: MX + (k % 4) * CW + CW / 2, y: Math.floor(k / 4) * CH + 100 });
+const jyPlain = (t) => String(t || '').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const jyCut = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
 function jcFace(k, mood) {
   const mouth = mood === 'bad' ? 'M-5 -65 q5 -5 10 0' : mood === 'serious' ? 'M-5 -66 h10' : 'M-5 -67 q5 5 10 0';
   const brows = mood === 'serious' || mood === 'bad' ? '<path d="M-9 -80 l7 3 M9 -80 l-7 3" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>' : '';
-  const glasses = [6, 7].includes(k) ? '<g fill="none" stroke="#222" stroke-width="1.6"><circle cx="-5.5" cy="-73" r="4.5"/><circle cx="5.5" cy="-73" r="4.5"/><path d="M-1 -73 h2"/></g>' : '';
+  const glasses = [13, 14].includes(k) ? '<g fill="none" stroke="#222" stroke-width="1.6"><circle cx="-5.5" cy="-73" r="4.5"/><circle cx="5.5" cy="-73" r="4.5"/><path d="M-1 -73 h2"/></g>' : '';
   return `<circle cx="-5" cy="-73" r="1.8" fill="#222"/><circle cx="5" cy="-73" r="1.8" fill="#222"/>${brows}${glasses}<path d="${mouth}" fill="none" stroke="#5a2b1c" stroke-width="1.8" stroke-linecap="round"/>`;
 }
 function jcHat(k) {
-  if ([4, 8].includes(k)) return `<path d="M-15 -78 a15 13 0 0 1 30 0 z" fill="${k === 4 ? '#d33' : '#2a3a5c'}"/><rect x="-17" y="-79" width="34" height="4" rx="2" fill="${k === 4 ? '#a22' : '#1c2740'}"/><rect x="2" y="-79" width="18" height="4" rx="2" fill="#111" opacity=".5"/>`;
-  if (k === 5) return '<path d="M-16 -80 a16 14 0 0 1 32 0 z" fill="#1c2740"/><rect x="-18" y="-81" width="36" height="5" rx="2" fill="#111"/><circle cx="0" cy="-88" r="3" fill="#f0b429"/>';
-  if (k === 1) return '<path d="M-15 -76 a15 15 0 0 1 30 0" fill="none" stroke="#222" stroke-width="3"/><circle cx="-15" cy="-74" r="4" fill="#222"/><path d="M-15 -70 q2 8 12 8" fill="none" stroke="#222" stroke-width="2"/>';
-  return `<path d="M-14 -76 a14 13 0 0 1 28 0 q-14 -7 -28 0z" fill="${['#2b2118', '#3a2a1a', '#1d1d1d', '#5a3b20', '#222', '#222', '#3a2a1a', '#6b6b6b', '#222'][k]}"/>`;
+  if ([10, 15].includes(k)) return `<path d="M-15 -78 a15 13 0 0 1 30 0 z" fill="${k === 10 ? '#d33' : '#2a3a5c'}"/><rect x="-17" y="-79" width="34" height="4" rx="2" fill="${k === 10 ? '#a22' : '#1c2740'}"/>`;
+  if (k === 12) return '<path d="M-16 -80 a16 14 0 0 1 32 0 z" fill="#1c2740"/><rect x="-18" y="-81" width="36" height="5" rx="2" fill="#111"/><circle cx="0" cy="-88" r="3" fill="#f0b429"/>';
+  if (k === 4) return '<path d="M-15 -76 a15 15 0 0 1 30 0" fill="none" stroke="#222" stroke-width="3"/><circle cx="-15" cy="-74" r="4" fill="#222"/><path d="M-15 -70 q2 8 12 8" fill="none" stroke="#222" stroke-width="2"/>';
+  const hair = ['#2b2118', '#222', '#3a2a1a', '#1d1d1d', '#5a3b20', '#222', '#3a2a1a', '#6b6b6b', '#222', '#3a2a1a', '#222', '#222', '#222', '#3a2a1a', '#6b6b6b', '#222'][k];
+  return `<path d="M-14 -76 a14 13 0 0 1 28 0 q-14 -7 -28 0z" fill="${hair}"/>`;
 }
-function jcProps(k, J) {
-  const ill = (c) => `<g>${c}</g>`;
+const jcSign = (txt, fs = 13) => `<rect x="30" y="-40" width="3" height="40" fill="#8a8a8a"/><rect x="14" y="-66" width="40" height="26" rx="3" fill="#1f2d4a" stroke="#cdd7ea"/><text x="34" y="${-48 + fs / 3}" font-size="${fs}" font-weight="700" fill="#fff" text-anchor="middle" font-family="ui-monospace,monospace">${esc(txt)}</text>`;
+function jcProps(k, ctx) {
   switch (k) {
-    case 0: return ill('<rect x="14" y="-50" width="26" height="18" rx="2" fill="#f6e7b8" stroke="#c9a227"/><path d="M14 -50 l13 9 l13 -9" fill="none" stroke="#c9a227"/><rect x="-34" y="-46" width="3" height="20" fill="#2a6" transform="rotate(20 -34 -46)"/>');
-    case 1: return ill('<rect x="14" y="-52" width="24" height="30" rx="2" fill="#c9a227"/><rect x="17" y="-49" width="18" height="24" fill="#f3ecd0"/><path d="M20 -42 h12 M20 -37 h12 M20 -32 h8" stroke="#666" stroke-width="1.5"/>');
-    case 2: return ill('<rect x="-30" y="-22" width="60" height="22" rx="3" fill="#6b4a2c"/><circle cx="22" cy="-26" r="5" fill="#e8c34f"/><rect x="-24" y="-30" width="14" height="8" rx="2" fill="#222"/>');
-    case 3: return ill(Array.from({ length: Math.min(3, J.stops[3].parcels) }, (_, n) => `<g transform="translate(${16 + n * 11},${-48 - n * 5})"><rect width="20" height="15" rx="2" fill="#d9a066" stroke="#8a5a2a"/><path d="M10 0 v15" stroke="#8a5a2a"/><text x="10" y="11" font-size="8" text-anchor="middle" fill="#3a2410" font-weight="700">${n + 1}</text></g>`).join(''));
-    case 4: return ill('<rect x="-34" y="-58" width="18" height="26" rx="5" fill="#2a8a6a" stroke="#1a5a44"/><rect x="-31" y="-52" width="12" height="3" fill="#1a5a44"/><circle cx="-4" cy="2" r="0" />');
-    case 5: return ill('<rect x="20" y="-62" width="22" height="30" rx="3" fill="#f5f5f5" stroke="#999"/><circle cx="26" cy="-54" r="4" fill="#8aa"/><path d="M33 -52 h6 M23 -44 h16 M23 -39 h12" stroke="#777" stroke-width="1.5"/>');
-    case 6: return ill('<rect x="14" y="-54" width="26" height="32" rx="2" fill="#2a5a8a"/><rect x="16" y="-52" width="22" height="28" fill="#e9f0f7"/><path d="M20 -44 l3 3 l5 -6 M20 -32 l3 3 l5 -6" fill="none" stroke="#2a8a4a" stroke-width="2"/>');
-    case 7: return ill('<rect x="-62" y="-70" width="34" height="70" rx="3" fill="#5a6b62" stroke="#3a4a42"/><path d="M-62 -47 h34 M-62 -24 h34" stroke="#3a4a42"/><rect x="-50" y="-60" width="10" height="3" fill="#c9d3cc"/><rect x="-50" y="-37" width="10" height="3" fill="#c9d3cc"/><rect x="-50" y="-14" width="10" height="3" fill="#c9d3cc"/><rect x="12" y="-44" width="40" height="26" rx="2" fill="#f3ecd0" stroke="#8a7a4a" transform="rotate(-6 32 -31)"/><path class="ink" d="M18 -38 h26 M18 -32 h22 M18 -26 h27" stroke="#2b4a8a" stroke-width="1.6" fill="none" transform="rotate(-6 32 -31)"/><g class="pen"><path d="M44 -46 l6 -10" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>');
+    case 0: return '<rect x="14" y="-50" width="26" height="18" rx="2" fill="#f6e7b8" stroke="#c9a227"/><path d="M14 -50 l13 9 l13 -9" fill="none" stroke="#c9a227"/>';
+    case 1: return '<rect x="14" y="-58" width="28" height="34" rx="2" fill="#f3ecd0" stroke="#8a7a4a"/><path d="M18 -50 h20 M18 -44 h20 M18 -38 h14 M18 -32 h18" stroke="#666" stroke-width="1.6"/><path d="M40 -60 l6 -8" stroke="#222" stroke-width="3" stroke-linecap="round"/>';
+    case 2: return '<rect x="12" y="-42" width="30" height="20" rx="2" fill="#d9a066" stroke="#8a5a2a"/><rect x="16" y="-52" width="22" height="16" fill="#f6e7b8" stroke="#c9a227"/><path d="M19 -46 h16 M19 -41 h12" stroke="#8a7a4a"/>';
+    case 3: return `<circle cx="28" cy="-40" r="9" fill="#e9e3d0" stroke="#8a8a8a"/><circle cx="28" cy="-40" r="4" fill="#0f1511"/><g transform="translate(12,-64) rotate(-10)"><rect width="26" height="13" rx="2" fill="#fff" stroke="#c2548f"/><text x="13" y="10" font-size="9" font-weight="700" text-anchor="middle" fill="#c2548f">1/${ctx.n}</text></g>`;
+    case 5: return jcSign('.', 22);
+    case 6: return jcSign('.' + ctx.tld, 11);
+    case 7: return jcSign(jyCut(ctx.domain, 9), 9);
+    case 8: return '<rect x="12" y="-32" width="36" height="12" rx="3" fill="#2b2f36"/><path d="M18 -32 l-3 -14 M42 -32 l3 -14" stroke="#2b2f36" stroke-width="2.5"/><circle cx="22" cy="-26" r="1.8" fill="#46d08a"/><circle cx="30" cy="-26" r="1.8" fill="#46d08a"/><circle cx="38" cy="-26" r="1.8" fill="#f2b04a"/>';
+    case 9: return '<rect x="14" y="-58" width="30" height="34" rx="2" fill="#e9f0f7" stroke="#34527f"/><path d="M19 -34 q6 -18 10 -6 t10 -10" fill="none" stroke="#c8372d" stroke-width="2"/><circle cx="39" cy="-48" r="3" fill="#c8372d"/>';
+    case 10: return '<rect x="-34" y="-58" width="18" height="26" rx="5" fill="#2a8a6a" stroke="#1a5a44"/><rect x="-31" y="-52" width="12" height="3" fill="#1a5a44"/>';
+    case 11: return '<rect x="-30" y="-22" width="60" height="22" rx="3" fill="#6b4a2c"/><circle cx="22" cy="-26" r="5" fill="#e8c34f"/><rect x="-24" y="-30" width="14" height="8" rx="2" fill="#222"/>';
+    case 12: return '<rect x="20" y="-62" width="22" height="30" rx="3" fill="#f5f5f5" stroke="#999"/><circle cx="26" cy="-54" r="4" fill="#8aa"/><path d="M33 -52 h6 M23 -44 h16 M23 -39 h12" stroke="#777" stroke-width="1.5"/>';
+    case 13: return '<rect x="14" y="-54" width="26" height="32" rx="2" fill="#2a5a8a"/><rect x="16" y="-52" width="22" height="28" fill="#e9f0f7"/><path d="M20 -44 l3 3 l5 -6 M20 -32 l3 3 l5 -6" fill="none" stroke="#2a8a4a" stroke-width="2"/>';
+    case 14: return '<rect x="-62" y="-70" width="34" height="70" rx="3" fill="#5a6b62" stroke="#3a4a42"/><path d="M-62 -47 h34 M-62 -24 h34" stroke="#3a4a42"/><rect x="-50" y="-60" width="10" height="3" fill="#c9d3cc"/><rect x="-50" y="-37" width="10" height="3" fill="#c9d3cc"/><rect x="-50" y="-14" width="10" height="3" fill="#c9d3cc"/><g transform="rotate(-6 32 -31)"><rect x="12" y="-44" width="40" height="26" rx="2" fill="#f3ecd0" stroke="#8a7a4a"/><path class="ink" d="M18 -38 h26 M18 -32 h22 M18 -26 h27" stroke="#2b4a8a" stroke-width="1.6" fill="none"/></g><g class="pen"><path d="M44 -46 l6 -10" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>';
     default: return '';
   }
 }
-function jcBubble(k, J, rec) {
-  const S = J.stops[k];
-  const strip = (t) => (t || '').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  const first = strip(S.state === 'fail' ? S.facts[S.facts.length - 1] : S.facts[0]);
-  const cut = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
-  const res = rec.response;
-  const lines = [
-    `Sending ${rec.method} ${cut(rec.url.split('?')[0], 22)}`,
-    local() ? 'No lookup: it is localhost' : 'Looking up the address…',
-    'Line is open, bag is locked',
-    `${J.stops[3].parcels} ${J.stops[3].parcels === 1 ? 'parcel' : 'parcels'}, numbered and labelled`,
-    'Off I go, there and back!',
-    S.state === 'fail' ? cut(first, 46) : S.state === 'skip' ? 'Public door: no badge needed' : 'Badge and pass OK. Go in.',
-    S.state === 'unreached' ? 'Never got the form' : S.state === 'fail' ? cut(first, 46) : 'Form follows every rule',
-    S.state === 'unreached' ? 'Nothing for me today' : cut(first.replace(/^SELECT .*→ /, 'Found: ').replace(/^INSERT INTO /, 'Filing: '), 40),
-    res ? `Stamped ${res.status} ${res.statusText || ''}`.trim() : 'Stamping the reply',
+function jcFigure(k, ctx) {
+  const P = JY_CAST[k], p = jyPos(k);
+  const st = ctx.stamp && k === 15 ? `<g class="stampg" transform="translate(-50,-54) rotate(-8)"><circle r="21" fill="rgba(0,0,0,.25)" stroke="${ctx.stampCol}" stroke-width="3.5"/><text y="5" text-anchor="middle" font-size="14" font-family="ui-monospace,monospace" font-weight="700" fill="${ctx.stampCol}">${ctx.stamp}</text></g>` : '';
+  const mark = (k === 12 || k === 13) ? `<text class="mark" x="46" y="-58" font-size="22" font-weight="700" fill="#37b36b">✓</text><text class="mark2" x="46" y="-58" font-size="22" font-weight="700" fill="#e5584a">✗</text>` : '';
+  return `<g class="jc" data-k="${k}" transform="translate(${p.x},${p.y})"><g transform="scale(.8)"><g class="body">
+    <ellipse rx="26" ry="5" fill="rgba(0,0,0,.4)"/><rect x="-11" y="-26" width="9" height="26" rx="3" fill="#2b3340"/><rect x="2" y="-26" width="9" height="26" rx="3" fill="#2b3340"/>
+    <rect x="-16" y="-58" width="32" height="38" rx="10" fill="${P.c}"/>${k === 2 ? '<rect x="-12" y="-46" width="24" height="26" rx="5" fill="#e8e0cf"/>' : ''}${k === 12 ? '<rect x="-3" y="-56" width="6" height="30" fill="#c9a227" opacity=".85"/>' : ''}
+    <rect x="-24" y="-56" width="8" height="24" rx="4" fill="${P.c}"/><g class="armR"><rect x="16" y="-56" width="8" height="24" rx="4" fill="${P.c}"/><circle cx="20" cy="-31" r="4.5" fill="${P.sk}"/></g><circle cx="-20" cy="-31" r="4.5" fill="${P.sk}"/>
+    <circle cy="-72" r="14" fill="${P.sk}"/><g class="hat">${jcHat(k)}</g><g class="face">${jcFace(k, [12, 14].includes(k) ? 'serious' : 'happy')}</g><g class="sad" style="display:none">${jcFace(k, 'bad')}</g>${jcProps(k, ctx)}${st}${mark}</g></g>
+    <text class="lbl" y="15" text-anchor="middle">${esc(P.n)}</text></g>`;
+}
+function sceneSvg(J, rec, ctx) {
+  const W = MX + 4 * CW, H = 4 * CH;
+  const zones = JY_ZONE.map((z, r) => `<rect x="${MX}" y="${r * CH + 2}" width="${4 * CW - 2}" height="${CH - 4}" rx="10" fill="${['#141c17', '#171a22', '#1a1a14', '#1a1517'][r]}" stroke="#26322b"/><text transform="translate(12,${r * CH + CH / 2}) rotate(-90)" text-anchor="middle" font-size="10.5" font-weight="700" fill="#7f9387" font-family="system-ui,sans-serif">${esc(z)}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sixteen people who pass your request along, one after another" id="jySvg">
+    <defs><marker id="jyArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#f0b429"/></marker></defs>
+    ${zones}<path id="jyLine" d="" fill="none" stroke="#f0b429" stroke-width="2.4" stroke-dasharray="6 6" marker-end="url(#jyArr)" opacity="0"/>
+    ${JY_CAST.map((_, k) => jcFigure(k, ctx)).join('')}
+    <g class="parcelg" id="jyParcel" style="transform:translate(${jyPos(0).x + 24}px,${jyPos(0).y - 34}px)"><g transform="translate(-13,-9)"><rect width="26" height="18" rx="3" fill="#f6e7b8" stroke="#c9a227" stroke-width="1.5"/><path d="M1 2l12 9 12-9" fill="none" stroke="#c9a227" stroke-width="1.5"/><circle cx="21" cy="14" r="3" fill="#c8372d"/></g></g>
+    <foreignObject id="jyBub" x="0" y="0" width="176" height="30" style="opacity:0"><div xmlns="http://www.w3.org/1999/xhtml" class="saybub"></div></foreignObject></svg>`;
+}
+
+/* The script: every beat is one person speaking. Text uses the real data of the chosen call. */
+function buildBeats(J, rec) {
+  const ct = J.ct, S = J.stops, res = rec.response;
+  const host = location.hostname, parts = host.split('.'), tld = parts[parts.length - 1], domain = parts.slice(-2).join('.');
+  const local = host === 'localhost' || /^[\d.]+$/.test(host) || host.includes(':');
+  const path = rec.url.split('?')[0], qs = rec.url.includes('?') ? rec.url.split('?')[1] : '';
+  const nPk = S[3].parcels, port = location.port || (location.protocol === 'https:' ? '443' : '80'), https = location.protocol === 'https:';
+  const rh = lc(rec.request.headers);
+  const tok = rh.authorization ? String(rh.authorization).replace(/^(Bearer\s+)(\w{6})\w+(\w{4})$/i, '$1$2…$3') : null;
+  const bodyLen = rec.request.body === undefined ? 0 : (typeof rec.request.body === 'string' ? rec.request.body : JSON.stringify(rec.request.body)).length;
+  const cached = !!ct && !local && ct.dns === 0;
+  const cold = jy.cold;
+  const B = [];
+  const add = (b) => B.push({ ok: true, tag: '', ms: null, to: null, move: null, ...b });
+  // 1. the request desk
+  add({ sp: 0, stop: 0, move: 0, say: 'A new request has come in!', text: `Oh! I received a request from my user. They want to reach ${rec.method} ${host}${path}${qs ? '?' + qs : ''}. I know the name ${host}, but I do not know its street address (IP address), and without it I cannot post anything.` });
+  add({ sp: 0, to: 4, stop: 0, move: 4, say: 'IP finder, I need an address!', text: `IP finder, please turn the name “${host}” into an address. I will get the letter ready in the meantime.` });
+  // 2. DNS (the finder asks three people) interleaved with the package preparation
+  const dnsMs = ct ? ct.dns : null;
+  const dns = [];
+  if (local) dns.push({ sp: 4, stop: 1, say: 'localhost is my own computer', text: `${host} is your own computer (127.0.0.1), so I do not need to ask anyone. That was quick.`, ms: dnsMs });
+  else if (cached && !cold) dns.push({ sp: 4, stop: 1, say: 'I remember this address!', text: `I already wrote this address in my notebook from an earlier call (the DNS cache), so I do not need to ask anyone.`, ms: dnsMs });
+  else {
+    const note = cached ? ' (Shown as a first-time lookup for teaching. This time the browser really had it cached, so it cost 0 ms.)' : '';
+    dns.push({ sp: 4, to: 5, stop: 1, say: `Who knows “.${tld}”?`, text: `Root server, I am looking for ${host}. Who knows about “.${tld}” names?` });
+    dns.push({ sp: 5, to: 4, stop: 1, say: `Ask the .${tld} office`, text: `I do not know ${host} myself, but I know who runs “.${tld}”. Ask the .${tld} server.` });
+    dns.push({ sp: 4, to: 6, stop: 1, say: `Who runs ${jyCut(domain, 14)}?`, text: `.${tld} server, which name server is in charge of ${domain}?` });
+    dns.push({ sp: 6, to: 4, stop: 1, say: 'Its own name server knows', text: `${domain} has its own name server. It keeps the exact addresses. Ask it.` });
+    dns.push({ sp: 4, to: 7, stop: 1, say: `Address of ${jyCut(host, 12)}?`, text: `Name server, what is the numeric address of ${host}?` });
+    dns.push({ sp: 7, to: 4, stop: 1, say: 'Here is the number', text: `Here is its address, a number like 20.x.x.x. It is the street number the internet uses.` });
+    dns.push({ sp: 4, to: 0, stop: 1, move: 0, say: 'Got it! Back to you', text: `Address found. I will note it in my notebook so next time I can answer straight away, and now I hand it back to you.${note}`, ms: dnsMs });
+  }
+  const prep = [
+    { sp: 1, stop: 3, tag: 'Meanwhile', say: 'Writing the headers…', text: `Meanwhile I write the headers on the front of the package: the request line “${rec.method} ${path} HTTP/1.1”, “Host: ${host}”${rh['content-type'] ? `, “Content-Type: ${rh['content-type']}”` : ''}${tok ? `, and your token “Authorization: ${tok}”` : ', and no token because none was sent'}.` },
+    { sp: 2, stop: 3, tag: 'Meanwhile', say: bodyLen ? 'Putting the letter inside' : 'Nothing to put inside', text: bodyLen ? `Meanwhile I put your letter inside the package: ${bodyLen} bytes of JSON.` : `Meanwhile I check the package body. This is a ${rec.method} request, so there is no letter inside. Only headers travel.` },
+    { sp: 3, stop: 3, tag: 'Meanwhile', say: `Sealed in ${nPk} ${nPk === 1 ? 'parcel' : 'parcels'}`, text: `I seal the package and add a checksum so any damage can be noticed. Then I cut it into ${nPk} ${nPk === 1 ? 'parcel' : 'parcels'} of at most 1,460 bytes, number them “1 of ${nPk}” and label each: from port 5xxxx to port ${port}.` },
   ];
-  return esc(lines[k]) + (S.ms == null || S.state === 'unreached' ? '' : `<b>${esc(fmtMs(S.ms))}</b>`);
+  if (dns.length >= 7) { [0, 'p0', 1, 2, 'p1', 3, 4, 'p2', 5, 6].forEach((x) => add(typeof x === 'number' ? dns[x] : prep[Number(x[1])])); }
+  else { dns.forEach(add); prep.forEach(add); }
+  // 3. connect
+  const conMs = ct ? ct.tcp + ct.tls : null;
+  if (ct && conMs === 0 && !cold) add({ sp: 11, stop: 2, say: 'Our line is still open', text: `The line from your last call is still open (keep-alive), so we skip the handshake and the lock-up. That is why repeat calls are quicker.`, ms: 0, to: 0 });
+  else {
+    add({ sp: 0, to: 11, stop: 2, say: 'Are you open? (SYN)', text: 'Front desk, are you open? I would like to send you parcels. (TCP step 1: SYN)' });
+    add({ sp: 11, to: 0, stop: 2, say: 'Yes! Are you ready? (SYN-ACK)', text: 'Yes, we are open. Are you ready to send? (TCP step 2: SYN-ACK)' });
+    add({ sp: 0, to: 11, stop: 2, say: https ? 'Ready. Let’s agree a lock' : 'Ready. Sending now', text: https ? 'Ready. (TCP step 3: ACK.) Because this is https, let us also agree a secret key for a locked bag that only we can open. (TLS)' : 'Ready. (TCP step 3: ACK.) This is plain http, so the parcels travel in see-through bags.' });
+    add({ sp: 11, to: 0, stop: 2, say: https ? 'Locked bag agreed' : 'Line is open', text: https ? 'Agreed. From now on nobody on the road can read what is inside.' : 'The line is open. Send the parcels.', ms: conMs, tag: ct && conMs === 0 ? 'Cached this time' : '' });
+  }
+  // 4. the road
+  const travel = ct ? Math.max(0, ct.wait - J.serverMs) : null;
+  add({ sp: 3, to: 8, stop: 4, move: 8, say: 'Parcels ready, router!', text: `All sealed and numbered. Home router, please take the parcels.` });
+  add({ sp: 8, to: 9, stop: 4, move: 9, say: 'I only pass things on', text: 'I am your home router, with the modem that connects your home to the internet provider. I only pass parcels on. I do not check who you are and I do not open anything.' });
+  add({ sp: 9, to: 10, stop: 4, move: 10, say: 'I read only the label', text: 'Internet provider here. I read only the outside address on each parcel and choose the next road. There are many depots like me along the way.' });
+  add({ sp: 10, to: 11, stop: 4, move: 11, say: 'Off I go, there and back!', text: local ? 'This server is on your own computer, so my trip is very short.' : 'I carry the parcels across the internet to the server’s front desk. Later I carry the answer all the way back.', ms: travel, tag: ct ? 'Estimated' : 'Not measured' });
+  add({ sp: 11, to: 12, stop: 4, move: 12, say: nPk === 1 ? 'Parcel arrived safely' : `Parcels put in order 1 to ${nPk}`, text: `${nPk === 1 ? 'The parcel arrived.' : `The parcels arrived in any order. I put them in order (1 to ${nPk}).`} I rebuild the request: ${rec.method} ${path}. Now to the security guard.` });
+  // 5. the three checks
+  const gate = S[5], papi = S[6], sapi = S[7];
+  const last = (st) => jyCut(jyPlain(st.facts[st.facts.length - 1]), 150);
+  const firstF = (st) => jyCut(jyPlain(st.facts[0]), 150);
+  const stopBack = (from, why) => { add({ sp: from, to: 15, stop: 8, move: 15, ok: false, say: 'Return to sender!', text: `${why} Stamp it and send it back, please.` }); };
+  if (gate.state === 'fail') {
+    add({ sp: 12, stop: 5, ok: false, say: jyCut(last(gate), 34), text: `Stop! ${last(gate)}`, ms: gate.ms });
+    stopBack(12, 'This request cannot come in.');
+  } else {
+    add({ sp: 12, stop: 5, say: gate.state === 'skip' ? 'Public door: no badge' : 'Badge and pass OK', text: gate.state === 'skip' ? 'This door is public. No ID badge is needed, so you may go straight in.' : `Show me your ID badge. ${jyCut(jyPlain(gate.facts[gate.facts.length - 1]), 120)} That is authentication (who you are). Your pass allows this request, which is authorization (what you may do). Go in.`, ms: gate.ms });
+    add({ sp: 12, to: 13, stop: 6, move: 13, say: 'Clerk, please check it', text: 'Clerk, please check this form against the rules.' });
+    if (papi.state === 'fail') {
+      add({ sp: 13, stop: 6, ok: false, say: jyCut(last(papi), 34), text: `I cannot accept this. ${last(papi)}`, ms: papi.ms });
+      stopBack(13, 'The form breaks a rule.');
+    } else {
+      add({ sp: 13, to: 14, stop: 6, move: 14, say: 'Form follows the rules', text: `I checked the form with the rule book: ${firstF(papi)} (This is the process layer, PAPI: validation and business rules.) Archivist, over to you.`, ms: papi.ms });
+      if (sapi.state === 'fail') {
+        add({ sp: 14, stop: 7, ok: false, say: jyCut(last(sapi), 34), text: `I looked in the ledger. ${last(sapi)}`, ms: sapi.ms });
+        stopBack(14, 'The record is not there or clashes with another.');
+      } else {
+        add({ sp: 14, stop: 7, say: 'Opening the ledger…', text: `I open the ledger and read carefully. ${jyCut(jyPlain(sapi.facts[sapi.facts.length - 1]), 150)} (This is the system layer, SAPI. Only I touch the database.) I write it down neatly.`, ms: sapi.ms });
+        add({ sp: 14, to: 15, stop: 8, move: 15, say: 'Result ready for stamping', text: 'The result is ready. Please stamp it and take it back.' });
+      }
+    }
+  }
+  // 6. the reply
+  const col = res.status < 300 ? 'Delivered: all went well.' : res.status < 500 ? 'Returned to sender: something is wrong with the letter or the pass.' : 'The post office had a problem of its own.';
+  add({ sp: 15, stop: 8, ok: res.status < 400, say: `Stamped ${res.status} ${jyCut(res.statusText || '', 14)}`, text: `Stamped ${res.status} ${res.statusText || ''}. ${col} I take it back by the same road.`, ms: S[8].ms, stamp: true });
+  add({ sp: 0, stop: 8, move: 0, ok: res.status < 400, say: `Answer: ${res.status}. Thank you!`, text: `I got the answer: ${res.status} ${res.statusText || ''}. The whole trip took ${fmtMs(J.total)}. Now I show it to the user.` });
+  return B;
 }
-function local() { const h = location.hostname; return h === 'localhost' || /^[\d.]+$/.test(h) || h.includes(':'); }
-function sceneSvg(J, rec) {
-  const route = 'M120 88 H600 V238 H120 V388 H600';
-  const people = J.stops.map((S, k) => {
-    const [c, r] = JY_CELLS[k], x = c * CELL_W + CELL_W / 2, y = r * CELL_H + 128;
-    const mood = S.state === 'fail' || (k === 8 && rec.response.status >= 400) ? 'bad' : [5, 7].includes(k) ? 'serious' : 'happy';
-    const stamp = k === 8 ? `<g class="stampg" transform="translate(-48,-52) rotate(-8)"><circle r="21" fill="none" stroke="${rec.response.status < 300 ? '#37b36b' : rec.response.status < 500 ? '#e08a2e' : '#d44'}" stroke-width="3.5"/><text y="5" text-anchor="middle" font="700" font-size="14" font-family="ui-monospace,monospace" font-weight="700" fill="${rec.response.status < 300 ? '#37b36b' : rec.response.status < 500 ? '#e08a2e' : '#d44'}">${rec.response.status}</text></g>` : '';
-    const verdict = k === 5 ? `<text class="mark" x="44" y="-58" font-size="22" font-weight="700" fill="${S.state === 'fail' ? '#e5584a' : '#37b36b'}">${S.state === 'fail' ? '✗' : '✓'}</text>` : k === 6 && S.state !== 'unreached' ? `<text class="mark" x="44" y="-58" font-size="22" font-weight="700" fill="${S.state === 'fail' ? '#e5584a' : '#37b36b'}">${S.state === 'fail' ? '✗' : '✓'}</text>` : '';
-    return `<g class="jc ${S.state === 'fail' ? 'fail' : ''}" data-k="${k}" transform="translate(${x},${y})">
-      <foreignObject class="bub" x="-104" y="-130" width="208" height="38"><div xmlns="http://www.w3.org/1999/xhtml">${jcBubble(k, J, rec)}</div></foreignObject>
-      <g class="body"><ellipse cy="0" rx="26" ry="5" fill="rgba(0,0,0,.4)"/>
-      <rect x="-11" y="-26" width="9" height="26" rx="3" fill="#2b3340"/><rect x="2" y="-26" width="9" height="26" rx="3" fill="#2b3340"/>
-      <rect x="-16" y="-58" width="32" height="38" rx="10" fill="${SHIRT[k]}"/>
-      ${k === 3 ? '<rect x="-12" y="-46" width="24" height="26" rx="5" fill="#e8e0cf"/>' : ''}${k === 5 ? '<rect x="-3" y="-56" width="6" height="30" fill="#c9a227" opacity=".85"/>' : ''}
-      <rect x="-24" y="-56" width="8" height="24" rx="4" fill="${SHIRT[k]}"/><g class="armR"><rect x="16" y="-56" width="8" height="24" rx="4" fill="${SHIRT[k]}"/><circle cx="20" cy="-31" r="4.5" fill="${SKIN[k]}"/></g>
-      <circle cx="-20" cy="-31" r="4.5" fill="${SKIN[k]}"/>
-      <circle cx="0" cy="-72" r="14" fill="${SKIN[k]}"/>${jcHat(k)}${jcFace(k, mood)}${jcProps(k, J)}${stamp}${verdict}</g>
-      <text class="lbl" y="18" text-anchor="middle">${esc(JY_ROLE[k])}</text></g>`;
-  }).join('');
-  const arrows = '<polygon points="352,82 364,88 352,94" fill="#4d6354"/><polygon points="594,156 600,168 606,156" fill="#4d6354"/><polygon points="368,232 356,238 368,244" fill="#4d6354"/><polygon points="114,306 120,318 126,306" fill="#4d6354"/>';
-  return `<svg viewBox="0 0 720 450" role="img" aria-label="People handing your request to each other, one after another"><path d="${route}" fill="none" stroke="#3a4a3f" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/>${arrows}${people}
-    <g class="parcelg" id="jyParcel" style="transform:translate(150px,92px)"><g transform="translate(-13,-9)"><rect width="26" height="18" rx="3" fill="#f6e7b8" stroke="#c9a227" stroke-width="1.5"/><path d="M1 2l12 9 12-9" fill="none" stroke="#c9a227" stroke-width="1.5"/><circle cx="21" cy="14" r="3" fill="#c8372d"/></g></g></svg>`;
+
+/* the player: showBeat(i) draws the whole scene for beat i from scratch, so Back, Next and Skip are all safe */
+function showBeat(i) {
+  const B = jy.beats; if (!B || !B.length) return;
+  i = Math.max(0, Math.min(B.length - 1, i)); jy.i = i;
+  const b = B[i], svg = $('#jySvg'); if (!svg) return;
+  const seen = new Set(), failed = new Set(), spoke = new Set(); let parcel = 0, stamped = false, upto = -1;
+  for (let j = 0; j <= i; j++) { const x = B[j]; seen.add(x.sp); spoke.add(x.sp); if (x.to != null) seen.add(x.to); if (x.move != null) parcel = x.move; if (!x.ok) failed.add(x.sp); if (x.stamp) stamped = true; upto = Math.max(upto, x.stop); }
+  const reached = new Set(); B.forEach((x) => { reached.add(x.sp); if (x.to != null) reached.add(x.to); });
+  $$('#jySvg .jc').forEach((g) => {
+    const k = Number(g.dataset.k);
+    g.classList.toggle('seen', seen.has(k)); g.classList.toggle('act', k === b.sp); g.classList.toggle('idle', !reached.has(k));
+    g.classList.toggle('listen', b.to === k); g.classList.toggle('fail', failed.has(k));
+    g.classList.toggle('stamped', k === 15 && stamped); g.classList.toggle('spoke', spoke.has(k));
+    const sad = failed.has(k) || (k === 15 && stamped && !B[B.length - 1].ok);
+    $('.face', g).style.display = sad ? 'none' : ''; $('.sad', g).style.display = sad ? '' : 'none';
+  });
+  const pp = jyPos(parcel), parcelEl = $('#jyParcel'); parcelEl.style.transform = `translate(${pp.x + 24}px,${pp.y - 34}px)`;
+  const line = $('#jyLine');
+  if (b.to != null && b.to !== b.sp) { const a = jyPos(b.sp), c = jyPos(b.to); const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy) || 1, sh = 30; line.setAttribute('d', `M${a.x + dx / d * sh},${a.y - 40 + dy / d * sh * .6} L${c.x - dx / d * sh},${c.y - 40 - dy / d * sh * .6}`); line.style.opacity = 1; } else line.style.opacity = 0;
+  const bub = $('#jyBub'), sp = jyPos(b.sp), bx = Math.max(MX + 2, Math.min(MX + 4 * CW - 178, sp.x - 88));
+  bub.setAttribute('x', bx); bub.setAttribute('y', sp.y - 100 + 0); bub.style.opacity = 1; $('.saybub', bub).textContent = b.say; $('.saybub', bub).classList.toggle('bad', !b.ok);
+  // caption panel
+  const P = JY_CAST[b.sp];
+  $('#jyTalk').innerHTML = `<div class="who"><span class="dot" style="background:${P.c}"></span><b>${esc(P.n)}</b>${b.to != null ? `<span class="to">to ${esc(JY_CAST[b.to].n)}</span>` : ''}${b.tag ? `<span class="tagc">${esc(b.tag)}</span>` : ''}<span class="step">Step ${i + 1} of ${B.length}</span></div>
+    <div class="line${b.ok ? '' : ' bad'}">“${esc(b.text)}”</div>${b.ms != null ? `<div class="mspill">That part took <b>${esc(fmtMs(b.ms))}</b></div>` : ''}`;
+  $('#jyLog').innerHTML = B.slice(0, i + 1).map((x, j) => `<div class="lg${j === i ? ' cur' : ''}${x.ok ? '' : ' bad'}"><b style="color:${JY_CAST[x.sp].c}">${esc(JY_CAST[x.sp].n)}</b> ${esc(x.say)}${x.ms != null ? ` <span>${esc(fmtMs(x.ms))}</span>` : ''}</div>`).join('');
+  const lg = $('#jyLog'); lg.scrollTop = lg.scrollHeight;
+  $$('#pane-journey .stop').forEach((e) => { const n = Number(e.dataset.i); e.classList.toggle('seen', n < b.stop || (n === b.stop)); e.classList.toggle('on', n === b.stop); });
+  $('#jyPause').textContent = jy.auto ? 'Pause' : 'Play';
+  $('#jyPrev').disabled = i === 0; $('#jyNext').disabled = i === B.length - 1;
 }
-function sceneAct(k, hold) {
-  $$('#pane-journey .jc').forEach((e) => e.classList.remove('act'));
-  const g = $(`#pane-journey .jc[data-k="${k}"]`); if (!g) return;
-  g.classList.add('seen'); if (!hold) g.classList.add('act');
-  const [c, r] = JY_CELLS[k];
-  const parcel = $('#jyParcel');
-  if (parcel) parcel.style.transform = `translate(${c * CELL_W + CELL_W / 2 + (r === 1 ? -34 : 34) * (k === 8 ? -1 : 1)}px,${r * CELL_H + 88}px)`;
+async function jyRunAuto() {
+  const run = ++jy.run; jy.auto = true; jy.playing = true; $('#jyPause').textContent = 'Pause';
+  while (jy.auto && run === jy.run && jy.i < jy.beats.length - 1) {
+    const b = jy.beats[jy.i];
+    await new Promise((r) => setTimeout(r, (1000 + b.text.length * 16) * jy.speed));
+    if (!jy.auto || run !== jy.run) return;
+    showBeat(jy.i + 1);
+  }
+  if (run === jy.run) { jy.auto = false; jy.playing = false; $('#jyPause').textContent = 'Play'; }
 }
+function jyStop() { jy.auto = false; jy.playing = false; ++jy.run; }
+function renderJourney(play = true) {
+  const pane = $('#pane-journey');
+  const done = [...feed.values()].filter((r) => r.response).sort((a, b) => b.id - a.id).slice(0, 25);
+  if (!jy.rec && done.length) jy.rec = done[0];
+  const opts = done.map((r) => `<option value="${r.id}"${jy.rec && jy.rec.id === r.id ? ' selected' : ''}>#${r.id} ${esc(r.method)} ${esc(r.url.length > 46 ? r.url.slice(0, 45) + '…' : r.url)} → ${r.response.status}</option>`).join('');
+  const top = `<div class="jy-top"><select id="jySel" aria-label="Choose a call">${opts || '<option>No calls yet</option>'}</select>
+    <label><input type="checkbox" id="jyFollow"${jy.follow ? ' checked' : ''}> Follow new calls</label>
+    <label title="Show the full address lookup even when the browser already remembered it"><input type="checkbox" id="jyCold"${jy.cold ? ' checked' : ''}> First-time lookup</label>
+    <select id="jySpeed" aria-label="Story speed" style="flex:0 0 auto;min-width:0"><option value="0.5"${jy.speed === 0.5 ? ' selected' : ''}>Fast</option><option value="1"${jy.speed === 1 ? ' selected' : ''}>Normal</option><option value="2"${jy.speed === 2 ? ' selected' : ''}>Slow</option></select></div>`;
+  jyStop();
+  if (!jy.rec) { pane.innerHTML = top + '<div class="jy-empty">Make a call, for example search profiles in the app, and the people at the post office will tell its story here.</div>'; wireJourney(); return; }
+  const J = buildJourney(jy.rec);
+  const sumSub = J.ct ? `Round trip seen by the browser. The server itself worked for ${fmtMs(J.serverMs)}.` : `Time the server spent. The road and browser parts are not measured for calls from other tools.`;
+  const bar = J.segs.filter((x) => x[2] > 0).map((x) => `<i title="${esc(x[1])}: ${esc(fmtMs(x[2]))}" style="flex:${x[2]};background:${JY_COL[x[0]]}"></i>`).join('');
+  const leg = J.segs.filter((x) => x[2] > 0).map((x) => `<span><b style="background:${JY_COL[x[0]]}"></b>${esc(x[1])} ${esc(fmtMs(x[2]))}</span>`).join('');
+  const st = jy.rec.response.status, ctx = { n: J.stops[3].parcels, tld: location.hostname.split('.').pop(), domain: location.hostname.split('.').slice(-2).join('.'), stamp: st, stampCol: st < 300 ? '#37b36b' : st < 500 ? '#e08a2e' : '#d44' };
+  const prevI = jy.i, prevLen = jy.beats ? jy.beats.length : 0;
+  jy.beats = buildBeats(J, jy.rec);
+  pane.innerHTML = top + `<div class="jy-scene">${sceneSvg(J, jy.rec, ctx)}</div>
+    <div class="jy-ctl"><button class="dbtn" id="jyPrev">◀ Back</button><button class="dbtn" id="jyPause">Pause</button><button class="dbtn" id="jyNext">Next ▶</button><button class="dbtn" id="jyPlay">Replay</button><button class="dbtn" id="jySkip">Skip to end</button></div>
+    <div class="jy-talk" id="jyTalk" aria-live="polite"></div><div class="jy-log" id="jyLog"></div>
+    <div class="jy-sum"><div class="tot">${esc(fmtMs(J.total))} <span style="font:600 12px var(--sans);color:var(--dvmuted)">for ${esc(jy.rec.method)} ${esc(jy.rec.url.split('?')[0])} → ${jy.rec.response.status}</span></div><div class="sub">${esc(sumSub)}</div>
+    <div class="wf">${bar || '<i style="flex:1;background:#2d7a53"></i>'}</div><div class="wfleg">${leg}</div></div>
+    <div class="jy-h">The same trip, step by step</div>
+    <div class="jrail">${J.stops.map(jyStopHtml).join('')}</div>`;
+  wireJourney();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (play && !reduce) { showBeat(0); jyRunAuto(); }
+  else showBeat(play ? jy.beats.length - 1 : (prevLen === jy.beats.length ? prevI : jy.beats.length - 1));
+}
+function wireJourney() {
+  const sel = $('#jySel'); if (!sel) return;
+  sel.onchange = () => { jy.rec = feed.get(Number(sel.value)); jy.follow = false; renderJourney(true); };
+  $('#jyFollow').onchange = (e) => { jy.follow = e.target.checked; };
+  $('#jyCold').onchange = (e) => { jy.cold = e.target.checked; renderJourney(true); };
+  $('#jySpeed').onchange = (e) => { jy.speed = Number(e.target.value); };
+  const pz = $('#jyPause'); if (!pz) return;
+  pz.onclick = () => { if (jy.auto) { jyStop(); pz.textContent = 'Play'; } else { if (jy.i >= jy.beats.length - 1) showBeat(0); jyRunAuto(); } };
+  $('#jyNext').onclick = () => { jyStop(); pz.textContent = 'Play'; showBeat(jy.i + 1); };
+  $('#jyPrev').onclick = () => { jyStop(); pz.textContent = 'Play'; showBeat(jy.i - 1); };
+  $('#jyPlay').onclick = () => renderJourney(true);
+  $('#jySkip').onclick = () => { jyStop(); pz.textContent = 'Play'; showBeat(jy.beats.length - 1); };
+  $$('#pane-journey .jc').forEach((g) => { g.onclick = () => { const k = Number(g.dataset.k); const j = jy.beats.findIndex((x) => x.sp === k); if (j >= 0) { jyStop(); pz.textContent = 'Play'; showBeat(j); } }; });
+}
+
 function jyStopHtml(s, i) {
   const tag = { measured: 'measured', estimated: 'estimated', calculated: 'calculated', illustrated: 'illustrated' }[s.kind];
   const parcels = s.parcels ? `<div class="parcels">${Array.from({ length: Math.min(s.parcels, 8) }, (_, k) => `<span class="parcel">${k + 1} of ${s.parcels}${k === 0 ? ' <small>headers</small>' : ''}</span>`).join('')}${s.parcels > 8 ? `<span class="parcel"><small>+${s.parcels - 8} more</small></span>` : ''}</div>` : '';
@@ -1285,53 +1470,6 @@ function jyStopHtml(s, i) {
     <ul>${s.facts.map((f) => `<li>${f.includes('<') ? f : esc(f)}</li>`).join('')}</ul>${parcels}${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}</div>`;
 }
 const ENV_SVG = '<svg class="env" viewBox="0 0 32 24" aria-hidden="true"><rect x="1" y="1" width="30" height="22" rx="3" fill="#f6e7b8" stroke="#c9a227" stroke-width="1.5"/><path d="M2 3l14 10L30 3" fill="none" stroke="#c9a227" stroke-width="1.5"/><circle cx="25" cy="17" r="3" fill="#c8372d"/></svg>';
-function renderJourney(play = true) {
-  const pane = $('#pane-journey');
-  const done = [...feed.values()].filter((r) => r.response).sort((a, b) => b.id - a.id).slice(0, 25);
-  if (!jy.rec && done.length) jy.rec = done[0];
-  const opts = done.map((r) => `<option value="${r.id}"${jy.rec && jy.rec.id === r.id ? ' selected' : ''}>#${r.id} ${esc(r.method)} ${esc(r.url.length > 46 ? r.url.slice(0, 45) + '…' : r.url)} → ${r.response.status}</option>`).join('');
-  const top = `<div class="jy-top"><select id="jySel" aria-label="Choose a call">${opts || '<option>No calls yet</option>'}</select>
-    <label><input type="checkbox" id="jyFollow"${jy.follow ? ' checked' : ''}> Follow new calls</label>
-    <select id="jySpeed" aria-label="Animation speed" style="flex:0 0 auto;min-width:0"><option value="1"${jy.speed === 1 ? ' selected' : ''}>Normal</option><option value="2.5"${jy.speed === 2.5 ? ' selected' : ''}>Slow</option></select>
-    <button class="dbtn" id="jyPlay">Replay</button></div>`;
-  if (!jy.rec) { pane.innerHTML = top + '<div class="jy-empty">Make a call, for example search profiles in the app, and its trip through the post office appears here.</div>'; wireJourney(); return; }
-  const J = buildJourney(jy.rec), tot = J.total || 1;
-  const sumSub = J.ct ? `Round trip seen by the browser. The server itself worked for ${fmtMs(J.serverMs)}.` : `Time the server spent. The road and browser parts are not measured for calls from other tools.`;
-  const bar = J.segs.filter((x) => x[2] > 0).map((x) => `<i title="${esc(x[1])}: ${esc(fmtMs(x[2]))}" style="flex:${x[2]};background:${JY_COL[x[0]]}"></i>`).join('');
-  const leg = J.segs.filter((x) => x[2] > 0).map((x) => `<span><b style="background:${JY_COL[x[0]]}"></b>${esc(x[1])} ${esc(fmtMs(x[2]))}</span>`).join('');
-  pane.innerHTML = top + `<div class="jy-sum"><div class="tot">${esc(fmtMs(J.total))} <span style="font:600 12px var(--sans);color:var(--dvmuted)">for ${esc(jy.rec.method)} ${esc(jy.rec.url.split('?')[0])} → ${jy.rec.response.status}</span></div><div class="sub">${esc(sumSub)}</div>
-    <div class="wf">${bar || '<i style="flex:1;background:#2d7a53"></i>'}</div><div class="wfleg">${leg}</div></div>
-    <div class="jy-scene">${sceneSvg(J, jy.rec)}</div>
-    <div class="jy-h">The same trip, step by step</div>
-    <div class="jrail">${ENV_SVG}${J.stops.map(jyStopHtml).join('')}</div>`;
-  wireJourney();
-  if (play) playJourney(); else { $$('#pane-journey .stop, #pane-journey .jc').forEach((e) => e.classList.add('seen')); sceneAct(8, true); }
-}
-function wireJourney() {
-  const sel = $('#jySel'); if (!sel) return;
-  sel.onchange = () => { jy.rec = feed.get(Number(sel.value)); jy.follow = false; renderJourney(true); };
-  $('#jyFollow').onchange = (e) => { jy.follow = e.target.checked; };
-  $('#jySpeed').onchange = (e) => { jy.speed = Number(e.target.value); };
-  $('#jyPlay').onclick = () => renderJourney(true);
-  $$('#pane-journey .jc').forEach((g) => { g.onclick = () => { const st = $(`#pane-journey .stop[data-i="${g.dataset.k}"]`); if (st) st.scrollIntoView({ block: 'center', behavior: 'smooth' }); }; });
-}
-async function playJourney() {
-  const run = ++jy.run; jy.playing = true;
-  const stops = $$('#pane-journey .stop'), env = $('#pane-journey .env');
-  const fast = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (fast) { stops.forEach((e) => e.classList.add('seen')); $$('#pane-journey .jc').forEach((e) => e.classList.add('seen')); sceneAct(8, true); jy.playing = false; return; }
-  for (let i = 0; i < stops.length; i++) {
-    if (run !== jy.run) return;
-    const s = stops[i];
-    if (s.classList.contains('unreached')) { s.classList.add('seen'); const g = $(`#pane-journey .jc[data-k="${i}"]`); if (g) g.classList.add('idle', 'seen'); continue; }
-    s.classList.add('on');
-    env.style.transform = `translateY(${s.offsetTop + 8}px)`;
-    sceneAct(i);
-    await new Promise((r) => setTimeout(r, 1100 * jy.speed));
-    s.classList.remove('on'); s.classList.add('seen');
-  }
-  if (run === jy.run) { $$('#pane-journey .jc').forEach((e) => e.classList.remove('act')); jy.playing = false; }
-}
 function journeyOnEnd(rec) {
   if (!jy.follow) return;
   jy.rec = rec;

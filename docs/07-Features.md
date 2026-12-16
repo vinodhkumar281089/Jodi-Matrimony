@@ -17,7 +17,7 @@
 | Feature | What it does |
 | --- | --- |
 | Live calls | Every API call, from the app or from REST Assured, appears as it happens |
-| Journey | Shows one call as a trip through a post office, with nine animated characters handing the parcel on (you, directory operator, receptionist, parcel packer, delivery boy, security guard, clerk, archivist, reply postman). A failed call stops at the character who refused it. It also shows: DNS, connecting, packets, the road, the security guard (token check), the clerk (PAPI validation), the archive (SAPI database) and the reply, with the milliseconds for each stage |
+| Journey | Shows one call as a trip through a post office, told as a conversation between 16 characters in four zones (your computer, DNS lookup, the road and front door, inside the API): you, header clerk, body packer, sealer, IP finder with its three helpers (root, TLD and name server), home router, internet provider, delivery boy, front desk, security guard, clerk, archivist and reply postman. Each character speaks a line built from the real call, with Back, Next, Pause and Skip controls and a conversation log. A failed call stops at the character who refused it. It also shows: DNS, connecting, packets, the road, the security guard (token check), the clerk (PAPI validation), the archive (SAPI database) and the reply, with the milliseconds for each stage |
 | 5-stage pipeline | Request, Auth, Validate, Database, Response shown for each call |
 | Slow motion | Adds a delay per stage (or send `X-Slow-Mode` from tests) so a class can watch |
 | Source filter | Show app calls only, or calls from REST Assured and other tools |
