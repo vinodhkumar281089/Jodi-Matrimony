@@ -272,6 +272,39 @@ table.db tr.chg td{animation:rowChg 2.2s ease-out}
 .parcel{border:1px solid #4b5b50;background:#1a231d;border-radius:5px;padding:3px 7px;font:11px var(--mono);color:var(--dvink)}
 .parcel small{color:var(--dvmuted)}
 .jy-empty{color:var(--dvmuted);padding:22px 6px;text-align:center}
+
+/* ───────── Journey: the cast ───────── */
+.jy-scene{background:radial-gradient(120% 90% at 50% 0,#17211b 0,#0f1511 70%);border:1px solid var(--dvline);border-radius:12px;margin:0 0 14px;overflow-x:auto}
+.jy-scene svg{display:block;width:100%;min-width:600px;height:auto}
+.jc{opacity:.28;transition:opacity .4s}
+.jc.seen,.jc.act{opacity:1}
+.jc.idle{opacity:.45}
+.jc .bub{opacity:0;transition:opacity .35s;pointer-events:none}
+.jc.seen .bub,.jc.act .bub{opacity:1}
+.jc .bub div{box-sizing:border-box;width:100%;height:100%;background:#f4f1e4;color:#1b231e;border-radius:9px;padding:4px 8px;font:600 11px/1.2 var(--sans);display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px solid #cfc9a8;position:relative}
+.jc.fail .bub div{background:#fde3df;border-color:#e59a92}
+.jc .bub b{font:700 11px var(--mono);background:#1e2621;color:#f0b429;border-radius:99px;padding:0 6px;margin-left:5px;white-space:nowrap}
+.jc .lbl{font:600 11px var(--sans);fill:#9fb3a5}
+.jc.act .lbl{fill:#f0b429}
+.jc{cursor:pointer}
+.jc .armR{transform-box:fill-box;transform-origin:15% 10%;transition:transform .3s}
+.jc.act .armR{animation:handoff 1.1s ease-in-out}
+.jc.act .body{animation:bob .55s ease-in-out 2}
+@keyframes handoff{0%,100%{transform:rotate(0)}35%,65%{transform:rotate(-55deg)}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.pen{animation:none}
+.jc.act .pen{animation:scribble .4s linear 4}
+@keyframes scribble{0%,100%{transform:translate(0,0)}50%{transform:translate(14px,2px)}}
+.ink{stroke-dasharray:60;stroke-dashoffset:60}
+.jc.act .ink,.jc.seen .ink{animation:ink 1.2s ease forwards}
+@keyframes ink{to{stroke-dashoffset:0}}
+.mark{opacity:0;transition:opacity .3s .35s}
+.jc.seen .mark,.jc.act .mark{opacity:1}
+.parcelg{transition:transform .8s cubic-bezier(.4,0,.2,1)}
+.stampg{opacity:0;transform-box:fill-box;transform-origin:center}
+.jc.seen .stampg,.jc.act .stampg{opacity:1;animation:thump .5s ease-out}
+@keyframes thump{0%{transform:scale(2.2) rotate(-18deg);opacity:0}70%{transform:scale(.92) rotate(-8deg);opacity:1}100%{transform:scale(1) rotate(-8deg)}}
+.jy-h{font:700 12px var(--sans);color:var(--dvmuted);margin:4px 2px 8px}
 </style>
 </head>
 <body>
@@ -1160,6 +1193,89 @@ function buildJourney(rec) {
   const segs = [['dns', 'DNS', ct ? ct.dns : 0], ['connect', 'Connect', tcpTls || 0], ['travel', 'Road', travel || 0], ['gate', 'Guard', g ? g.ms : 0], ['papi', 'Clerk (PAPI)', v ? v.ms : 0], ['sapi', 'Archive (SAPI)', d ? d.ms : 0], ['reply', 'Reply', stops[8].ms || 0]];
   return { stops, segs, ct, serverMs, total: ct ? ct.total : serverMs };
 }
+
+/* ───────── Journey: the cast of people ───────── */
+const CELL_W = 240, CELL_H = 150;
+const JY_CELLS = [[0, 0], [1, 0], [2, 0], [2, 1], [1, 1], [0, 1], [0, 2], [1, 2], [2, 2]]; // a snake: left to right, right to left, left to right
+const JY_ROLE = ['You', 'Directory operator', 'Receptionist', 'Parcel packer', 'Delivery boy', 'Security guard', 'Clerk (PAPI)', 'Archivist (SAPI)', 'Reply postman'];
+const SKIN = ['#e8b48a', '#c98a5e', '#f0c7a0', '#a9704a', '#d9a077', '#e8b48a', '#c98a5e', '#f0c7a0', '#a9704a'];
+const SHIRT = ['#4f8cff', '#7a6bff', '#3aa89a', '#f08a3c', '#f2c230', '#3b4a6b', '#46a35e', '#8d6bc0', '#e0624d'];
+function jcFace(k, mood) {
+  const mouth = mood === 'bad' ? 'M-5 -65 q5 -5 10 0' : mood === 'serious' ? 'M-5 -66 h10' : 'M-5 -67 q5 5 10 0';
+  const brows = mood === 'serious' || mood === 'bad' ? '<path d="M-9 -80 l7 3 M9 -80 l-7 3" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>' : '';
+  const glasses = [6, 7].includes(k) ? '<g fill="none" stroke="#222" stroke-width="1.6"><circle cx="-5.5" cy="-73" r="4.5"/><circle cx="5.5" cy="-73" r="4.5"/><path d="M-1 -73 h2"/></g>' : '';
+  return `<circle cx="-5" cy="-73" r="1.8" fill="#222"/><circle cx="5" cy="-73" r="1.8" fill="#222"/>${brows}${glasses}<path d="${mouth}" fill="none" stroke="#5a2b1c" stroke-width="1.8" stroke-linecap="round"/>`;
+}
+function jcHat(k) {
+  if ([4, 8].includes(k)) return `<path d="M-15 -78 a15 13 0 0 1 30 0 z" fill="${k === 4 ? '#d33' : '#2a3a5c'}"/><rect x="-17" y="-79" width="34" height="4" rx="2" fill="${k === 4 ? '#a22' : '#1c2740'}"/><rect x="2" y="-79" width="18" height="4" rx="2" fill="#111" opacity=".5"/>`;
+  if (k === 5) return '<path d="M-16 -80 a16 14 0 0 1 32 0 z" fill="#1c2740"/><rect x="-18" y="-81" width="36" height="5" rx="2" fill="#111"/><circle cx="0" cy="-88" r="3" fill="#f0b429"/>';
+  if (k === 1) return '<path d="M-15 -76 a15 15 0 0 1 30 0" fill="none" stroke="#222" stroke-width="3"/><circle cx="-15" cy="-74" r="4" fill="#222"/><path d="M-15 -70 q2 8 12 8" fill="none" stroke="#222" stroke-width="2"/>';
+  return `<path d="M-14 -76 a14 13 0 0 1 28 0 q-14 -7 -28 0z" fill="${['#2b2118', '#3a2a1a', '#1d1d1d', '#5a3b20', '#222', '#222', '#3a2a1a', '#6b6b6b', '#222'][k]}"/>`;
+}
+function jcProps(k, J) {
+  const ill = (c) => `<g>${c}</g>`;
+  switch (k) {
+    case 0: return ill('<rect x="14" y="-50" width="26" height="18" rx="2" fill="#f6e7b8" stroke="#c9a227"/><path d="M14 -50 l13 9 l13 -9" fill="none" stroke="#c9a227"/><rect x="-34" y="-46" width="3" height="20" fill="#2a6" transform="rotate(20 -34 -46)"/>');
+    case 1: return ill('<rect x="14" y="-52" width="24" height="30" rx="2" fill="#c9a227"/><rect x="17" y="-49" width="18" height="24" fill="#f3ecd0"/><path d="M20 -42 h12 M20 -37 h12 M20 -32 h8" stroke="#666" stroke-width="1.5"/>');
+    case 2: return ill('<rect x="-30" y="-22" width="60" height="22" rx="3" fill="#6b4a2c"/><circle cx="22" cy="-26" r="5" fill="#e8c34f"/><rect x="-24" y="-30" width="14" height="8" rx="2" fill="#222"/>');
+    case 3: return ill(Array.from({ length: Math.min(3, J.stops[3].parcels) }, (_, n) => `<g transform="translate(${16 + n * 11},${-48 - n * 5})"><rect width="20" height="15" rx="2" fill="#d9a066" stroke="#8a5a2a"/><path d="M10 0 v15" stroke="#8a5a2a"/><text x="10" y="11" font-size="8" text-anchor="middle" fill="#3a2410" font-weight="700">${n + 1}</text></g>`).join(''));
+    case 4: return ill('<rect x="-34" y="-58" width="18" height="26" rx="5" fill="#2a8a6a" stroke="#1a5a44"/><rect x="-31" y="-52" width="12" height="3" fill="#1a5a44"/><circle cx="-4" cy="2" r="0" />');
+    case 5: return ill('<rect x="20" y="-62" width="22" height="30" rx="3" fill="#f5f5f5" stroke="#999"/><circle cx="26" cy="-54" r="4" fill="#8aa"/><path d="M33 -52 h6 M23 -44 h16 M23 -39 h12" stroke="#777" stroke-width="1.5"/>');
+    case 6: return ill('<rect x="14" y="-54" width="26" height="32" rx="2" fill="#2a5a8a"/><rect x="16" y="-52" width="22" height="28" fill="#e9f0f7"/><path d="M20 -44 l3 3 l5 -6 M20 -32 l3 3 l5 -6" fill="none" stroke="#2a8a4a" stroke-width="2"/>');
+    case 7: return ill('<rect x="-62" y="-70" width="34" height="70" rx="3" fill="#5a6b62" stroke="#3a4a42"/><path d="M-62 -47 h34 M-62 -24 h34" stroke="#3a4a42"/><rect x="-50" y="-60" width="10" height="3" fill="#c9d3cc"/><rect x="-50" y="-37" width="10" height="3" fill="#c9d3cc"/><rect x="-50" y="-14" width="10" height="3" fill="#c9d3cc"/><rect x="12" y="-44" width="40" height="26" rx="2" fill="#f3ecd0" stroke="#8a7a4a" transform="rotate(-6 32 -31)"/><path class="ink" d="M18 -38 h26 M18 -32 h22 M18 -26 h27" stroke="#2b4a8a" stroke-width="1.6" fill="none" transform="rotate(-6 32 -31)"/><g class="pen"><path d="M44 -46 l6 -10" stroke="#222" stroke-width="3" stroke-linecap="round"/></g>');
+    default: return '';
+  }
+}
+function jcBubble(k, J, rec) {
+  const S = J.stops[k];
+  const strip = (t) => (t || '').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const first = strip(S.state === 'fail' ? S.facts[S.facts.length - 1] : S.facts[0]);
+  const cut = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+  const res = rec.response;
+  const lines = [
+    `Sending ${rec.method} ${cut(rec.url.split('?')[0], 22)}`,
+    local() ? 'No lookup: it is localhost' : 'Looking up the address…',
+    'Line is open, bag is locked',
+    `${J.stops[3].parcels} ${J.stops[3].parcels === 1 ? 'parcel' : 'parcels'}, numbered and labelled`,
+    'Off I go, there and back!',
+    S.state === 'fail' ? cut(first, 46) : S.state === 'skip' ? 'Public door: no badge needed' : 'Badge and pass OK. Go in.',
+    S.state === 'unreached' ? 'Never got the form' : S.state === 'fail' ? cut(first, 46) : 'Form follows every rule',
+    S.state === 'unreached' ? 'Nothing for me today' : cut(first.replace(/^SELECT .*→ /, 'Found: ').replace(/^INSERT INTO /, 'Filing: '), 40),
+    res ? `Stamped ${res.status} ${res.statusText || ''}`.trim() : 'Stamping the reply',
+  ];
+  return esc(lines[k]) + (S.ms == null || S.state === 'unreached' ? '' : `<b>${esc(fmtMs(S.ms))}</b>`);
+}
+function local() { const h = location.hostname; return h === 'localhost' || /^[\d.]+$/.test(h) || h.includes(':'); }
+function sceneSvg(J, rec) {
+  const route = 'M120 88 H600 V238 H120 V388 H600';
+  const people = J.stops.map((S, k) => {
+    const [c, r] = JY_CELLS[k], x = c * CELL_W + CELL_W / 2, y = r * CELL_H + 128;
+    const mood = S.state === 'fail' || (k === 8 && rec.response.status >= 400) ? 'bad' : [5, 7].includes(k) ? 'serious' : 'happy';
+    const stamp = k === 8 ? `<g class="stampg" transform="translate(-48,-52) rotate(-8)"><circle r="21" fill="none" stroke="${rec.response.status < 300 ? '#37b36b' : rec.response.status < 500 ? '#e08a2e' : '#d44'}" stroke-width="3.5"/><text y="5" text-anchor="middle" font="700" font-size="14" font-family="ui-monospace,monospace" font-weight="700" fill="${rec.response.status < 300 ? '#37b36b' : rec.response.status < 500 ? '#e08a2e' : '#d44'}">${rec.response.status}</text></g>` : '';
+    const verdict = k === 5 ? `<text class="mark" x="44" y="-58" font-size="22" font-weight="700" fill="${S.state === 'fail' ? '#e5584a' : '#37b36b'}">${S.state === 'fail' ? '✗' : '✓'}</text>` : k === 6 && S.state !== 'unreached' ? `<text class="mark" x="44" y="-58" font-size="22" font-weight="700" fill="${S.state === 'fail' ? '#e5584a' : '#37b36b'}">${S.state === 'fail' ? '✗' : '✓'}</text>` : '';
+    return `<g class="jc ${S.state === 'fail' ? 'fail' : ''}" data-k="${k}" transform="translate(${x},${y})">
+      <foreignObject class="bub" x="-104" y="-130" width="208" height="38"><div xmlns="http://www.w3.org/1999/xhtml">${jcBubble(k, J, rec)}</div></foreignObject>
+      <g class="body"><ellipse cy="0" rx="26" ry="5" fill="rgba(0,0,0,.4)"/>
+      <rect x="-11" y="-26" width="9" height="26" rx="3" fill="#2b3340"/><rect x="2" y="-26" width="9" height="26" rx="3" fill="#2b3340"/>
+      <rect x="-16" y="-58" width="32" height="38" rx="10" fill="${SHIRT[k]}"/>
+      ${k === 3 ? '<rect x="-12" y="-46" width="24" height="26" rx="5" fill="#e8e0cf"/>' : ''}${k === 5 ? '<rect x="-3" y="-56" width="6" height="30" fill="#c9a227" opacity=".85"/>' : ''}
+      <rect x="-24" y="-56" width="8" height="24" rx="4" fill="${SHIRT[k]}"/><g class="armR"><rect x="16" y="-56" width="8" height="24" rx="4" fill="${SHIRT[k]}"/><circle cx="20" cy="-31" r="4.5" fill="${SKIN[k]}"/></g>
+      <circle cx="-20" cy="-31" r="4.5" fill="${SKIN[k]}"/>
+      <circle cx="0" cy="-72" r="14" fill="${SKIN[k]}"/>${jcHat(k)}${jcFace(k, mood)}${jcProps(k, J)}${stamp}${verdict}</g>
+      <text class="lbl" y="18" text-anchor="middle">${esc(JY_ROLE[k])}</text></g>`;
+  }).join('');
+  const arrows = '<polygon points="352,82 364,88 352,94" fill="#4d6354"/><polygon points="594,156 600,168 606,156" fill="#4d6354"/><polygon points="368,232 356,238 368,244" fill="#4d6354"/><polygon points="114,306 120,318 126,306" fill="#4d6354"/>';
+  return `<svg viewBox="0 0 720 450" role="img" aria-label="People handing your request to each other, one after another"><path d="${route}" fill="none" stroke="#3a4a3f" stroke-width="3" stroke-dasharray="3 9" stroke-linecap="round"/>${arrows}${people}
+    <g class="parcelg" id="jyParcel" style="transform:translate(150px,92px)"><g transform="translate(-13,-9)"><rect width="26" height="18" rx="3" fill="#f6e7b8" stroke="#c9a227" stroke-width="1.5"/><path d="M1 2l12 9 12-9" fill="none" stroke="#c9a227" stroke-width="1.5"/><circle cx="21" cy="14" r="3" fill="#c8372d"/></g></g></svg>`;
+}
+function sceneAct(k, hold) {
+  $$('#pane-journey .jc').forEach((e) => e.classList.remove('act'));
+  const g = $(`#pane-journey .jc[data-k="${k}"]`); if (!g) return;
+  g.classList.add('seen'); if (!hold) g.classList.add('act');
+  const [c, r] = JY_CELLS[k];
+  const parcel = $('#jyParcel');
+  if (parcel) parcel.style.transform = `translate(${c * CELL_W + CELL_W / 2 + (r === 1 ? -34 : 34) * (k === 8 ? -1 : 1)}px,${r * CELL_H + 88}px)`;
+}
 function jyStopHtml(s, i) {
   const tag = { measured: 'measured', estimated: 'estimated', calculated: 'calculated', illustrated: 'illustrated' }[s.kind];
   const parcels = s.parcels ? `<div class="parcels">${Array.from({ length: Math.min(s.parcels, 8) }, (_, k) => `<span class="parcel">${k + 1} of ${s.parcels}${k === 0 ? ' <small>headers</small>' : ''}</span>`).join('')}${s.parcels > 8 ? `<span class="parcel"><small>+${s.parcels - 8} more</small></span>` : ''}</div>` : '';
@@ -1185,9 +1301,11 @@ function renderJourney(play = true) {
   const leg = J.segs.filter((x) => x[2] > 0).map((x) => `<span><b style="background:${JY_COL[x[0]]}"></b>${esc(x[1])} ${esc(fmtMs(x[2]))}</span>`).join('');
   pane.innerHTML = top + `<div class="jy-sum"><div class="tot">${esc(fmtMs(J.total))} <span style="font:600 12px var(--sans);color:var(--dvmuted)">for ${esc(jy.rec.method)} ${esc(jy.rec.url.split('?')[0])} → ${jy.rec.response.status}</span></div><div class="sub">${esc(sumSub)}</div>
     <div class="wf">${bar || '<i style="flex:1;background:#2d7a53"></i>'}</div><div class="wfleg">${leg}</div></div>
+    <div class="jy-scene">${sceneSvg(J, jy.rec)}</div>
+    <div class="jy-h">The same trip, step by step</div>
     <div class="jrail">${ENV_SVG}${J.stops.map(jyStopHtml).join('')}</div>`;
   wireJourney();
-  if (play) playJourney(); else $$('#pane-journey .stop').forEach((e) => e.classList.add('seen'));
+  if (play) playJourney(); else { $$('#pane-journey .stop, #pane-journey .jc').forEach((e) => e.classList.add('seen')); sceneAct(8, true); }
 }
 function wireJourney() {
   const sel = $('#jySel'); if (!sel) return;
@@ -1195,20 +1313,24 @@ function wireJourney() {
   $('#jyFollow').onchange = (e) => { jy.follow = e.target.checked; };
   $('#jySpeed').onchange = (e) => { jy.speed = Number(e.target.value); };
   $('#jyPlay').onclick = () => renderJourney(true);
+  $$('#pane-journey .jc').forEach((g) => { g.onclick = () => { const st = $(`#pane-journey .stop[data-i="${g.dataset.k}"]`); if (st) st.scrollIntoView({ block: 'center', behavior: 'smooth' }); }; });
 }
 async function playJourney() {
   const run = ++jy.run; jy.playing = true;
   const stops = $$('#pane-journey .stop'), env = $('#pane-journey .env');
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { stops.forEach((e) => e.classList.add('seen')); jy.playing = false; return; }
-  for (const s of stops) {
+  const fast = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (fast) { stops.forEach((e) => e.classList.add('seen')); $$('#pane-journey .jc').forEach((e) => e.classList.add('seen')); sceneAct(8, true); jy.playing = false; return; }
+  for (let i = 0; i < stops.length; i++) {
     if (run !== jy.run) return;
+    const s = stops[i];
+    if (s.classList.contains('unreached')) { s.classList.add('seen'); const g = $(`#pane-journey .jc[data-k="${i}"]`); if (g) g.classList.add('idle', 'seen'); continue; }
     s.classList.add('on');
     env.style.transform = `translateY(${s.offsetTop + 8}px)`;
-    s.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    await new Promise((r) => setTimeout(r, 750 * jy.speed));
+    sceneAct(i);
+    await new Promise((r) => setTimeout(r, 1100 * jy.speed));
     s.classList.remove('on'); s.classList.add('seen');
   }
-  if (run === jy.run) { jy.playing = false; $('#pane-journey').scrollTo({ top: 0, behavior: 'smooth' }); }
+  if (run === jy.run) { $$('#pane-journey .jc').forEach((e) => e.classList.remove('act')); jy.playing = false; }
 }
 function journeyOnEnd(rec) {
   if (!jy.follow) return;
