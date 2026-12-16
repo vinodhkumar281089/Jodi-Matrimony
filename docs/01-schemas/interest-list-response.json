@@ -1,0 +1,131 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "interest-list-response.json",
+  "title": "Interest list (GET /api/interests)",
+  "type": "object",
+  "required": [
+    "data",
+    "meta"
+  ],
+  "properties": {
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "message",
+          "createdAt",
+          "respondedAt",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "accepted",
+              "declined"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "respondedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "name",
+              "age",
+              "city",
+              "profession"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "age": {
+                "type": "integer"
+              },
+              "city": {
+                "type": "string"
+              },
+              "profession": {
+                "type": "string"
+              }
+            }
+          },
+          "to": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "name",
+              "age",
+              "city",
+              "profession"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "age": {
+                "type": "integer"
+              },
+              "city": {
+                "type": "string"
+              },
+              "profession": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "required": [
+        "total",
+        "box"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer"
+        },
+        "box": {
+          "enum": [
+            "sent",
+            "received"
+          ]
+        }
+      }
+    }
+  }
+}

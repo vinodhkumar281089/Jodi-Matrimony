@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "error-response.json",
+  "title": "Error response (every 4xx and 5xx with a body)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "error"
+  ],
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "VALIDATION_ERROR",
+            "INVALID_JSON",
+            "UNSUPPORTED_MEDIA_TYPE",
+            "UNSUPPORTED_GRANT_TYPE",
+            "UNAUTHORIZED",
+            "INVALID_TOKEN",
+            "TOKEN_EXPIRED",
+            "INVALID_CREDENTIALS",
+            "ADMIN_KEY_REQUIRED",
+            "FORBIDDEN",
+            "PROFILE_REQUIRED",
+            "NOT_FOUND",
+            "ROUTE_NOT_FOUND",
+            "METHOD_NOT_ALLOWED",
+            "EMAIL_EXISTS",
+            "PROFILE_EXISTS",
+            "ALREADY_SENT",
+            "ALREADY_DECIDED",
+            "CANNOT_SELF_INTEREST",
+            "PAYLOAD_TOO_LARGE",
+            "INTERNAL_ERROR"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "field",
+              "message"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

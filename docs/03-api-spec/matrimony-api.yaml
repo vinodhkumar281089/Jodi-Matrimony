@@ -1,0 +1,382 @@
+# Jodi Matrimony API - OpenAPI 3.0.3 contract
+# This file says: which headers are valid, and which status code you get when they are
+# right (2xx) and when they are wrong or missing (4xx). Payload field rules live in ../01-schemas.
+openapi: 3.0.3
+info:
+  title: Jodi Matrimony API Lab
+  version: 1.1.0
+  description: |
+    Teaching API for REST Assured. Token mode is on by default: profile reads need
+    `Authorization: Bearer <access_token>`. Get a token from POST /api/auth/token.
+servers:
+  - url: http://localhost:3000
+    description: Local
+  - url: https://obscure-pancake-69g7gjqgwqphxw57-3000.app.github.dev
+    description: Class Codespace (changes if a new Codespace is created)
+tags:
+  - name: Auth
+  - name: Profiles
+  - name: Interests
+  - name: Lab helpers
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/health:
+    get:
+      tags: [Lab helpers]
+      summary: Health check
+      security: []
+      responses:
+        '200': { description: Server is up }
+
+  /api/settings:
+    get:
+      tags: [Lab helpers]
+      summary: Current token mode and token lifetime
+      security: []
+      responses:
+        '200': { description: Settings }
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a user account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../01-schemas/register-request.json' }
+      responses:
+        '201':
+          description: Account created. Location header is /api/auth/me.
+          headers: { Location: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/register-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in and receive a token in data.token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../01-schemas/login-request.json' }
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/login-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/BadCredentials' }
+
+  /api/auth/token:
+    post:
+      tags: [Auth]
+      summary: OAuth-style token request (JSON or form body)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../01-schemas/login-request.json' }
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, username, password]
+              properties:
+                grant_type: { type: string, enum: [password] }
+                username: { type: string, description: The account email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Token issued
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/token-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/BadCredentials' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Who am I, and which profile is mine
+      parameters: [ { $ref: '#/components/parameters/Authorization' } ]
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/me-response.json' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Invalidate the current token
+      parameters: [ { $ref: '#/components/parameters/Authorization' } ]
+      responses:
+        '204': { description: Token revoked, no body }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/profiles:
+    get:
+      tags: [Profiles]
+      summary: Search profiles (token needed while token mode is on)
+      parameters:
+        - $ref: '#/components/parameters/Authorization'
+        - { name: gender, in: query, schema: { type: string, enum: [Male, Female, Other] } }
+        - { name: religion, in: query, schema: { type: string, enum: [Hindu, Muslim, Christian, Sikh, Jain, Buddhist, Other] } }
+        - { name: maritalStatus, in: query, schema: { type: string, enum: [Never Married, Divorced, Widowed] } }
+        - { name: city, in: query, description: Exact city, case-insensitive, schema: { type: string } }
+        - { name: q, in: query, description: Text search in name, profession, education, city, schema: { type: string } }
+        - { name: minAge, in: query, schema: { type: integer, minimum: 18, maximum: 70 } }
+        - { name: maxAge, in: query, schema: { type: integer, minimum: 18, maximum: 70 } }
+        - { name: sort, in: query, schema: { type: string, enum: [id, -id, age, -age, name, -name], default: id } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        '200':
+          description: One page of profiles
+          headers:
+            X-Total-Count: { description: Same number as meta.total, schema: { type: integer } }
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/profile-list-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Profiles]
+      summary: Create my profile (one per user)
+      parameters: [ { $ref: '#/components/parameters/Authorization' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../01-schemas/profile-request.json' }
+      responses:
+        '201':
+          description: Profile created
+          headers: { Location: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/profile-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /api/profiles/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - $ref: '#/components/parameters/Authorization'
+    get:
+      tags: [Profiles]
+      summary: Get one profile (token needed while token mode is on)
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/profile-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Profiles]
+      summary: Replace my profile (all required fields)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../01-schemas/profile-request.json' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/profile-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    patch:
+      tags: [Profiles]
+      summary: Change some fields of my profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              description: Any subset of the fields in profile-request.json
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/profile-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Profiles]
+      summary: Delete my profile and its interests
+      responses:
+        '204': { description: Deleted, no body }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/profiles/{id}/interests:
+    post:
+      tags: [Interests]
+      summary: Send interest to a profile
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - $ref: '#/components/parameters/Authorization'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '../01-schemas/interest-request.json' }
+      responses:
+        '201':
+          description: Interest sent, status pending
+          headers: { Location: { schema: { type: string } } }
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/interest-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'PROFILE_REQUIRED - create your own profile first', content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'ALREADY_SENT', content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } } }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { description: 'CANNOT_SELF_INTEREST', content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } } }
+
+  /api/interests:
+    get:
+      tags: [Interests]
+      summary: My interests
+      parameters:
+        - $ref: '#/components/parameters/Authorization'
+        - { name: box, in: query, schema: { type: string, enum: [received, sent], default: received } }
+      responses:
+        '200':
+          description: Interests in the chosen box
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/interest-list-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/interests/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - $ref: '#/components/parameters/Authorization'
+    put:
+      tags: [Interests]
+      summary: Accept or decline a received interest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '../01-schemas/interest-decision-request.json' }
+      responses:
+        '200':
+          description: Decision saved
+          content:
+            application/json:
+              schema: { $ref: '../01-schemas/interest-response.json' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'ALREADY_DECIDED', content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } } }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Interests]
+      summary: Withdraw a pending interest I sent
+      responses:
+        '204': { description: Withdrawn, no body }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'ALREADY_DECIDED', content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } } }
+
+  /api/admin/settings:
+    put:
+      tags: [Lab helpers]
+      summary: Teacher - change token mode and lifetime
+      description: Needs X-Admin-Key when the server has ADMIN_KEY set.
+      security: []
+      parameters:
+        - { name: X-Admin-Key, in: header, required: false, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requireToken: { type: boolean }
+                tokenTtlSeconds: { type: integer, minimum: 5, maximum: 86400 }
+      responses:
+        '200': { description: Settings saved }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: 'ADMIN_KEY_REQUIRED', content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } } }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Opaque 32-character token from POST /api/auth/token. Not a JWT.
+
+  parameters:
+    Authorization:
+      name: Authorization
+      in: header
+      required: true
+      description: 'Bearer <access_token>. One space, no quotes. Required on GET profiles only while token mode is on.'
+      schema: { type: string, example: Bearer 9f3c2a7d51e84b60a1d7c5e2b8f04a36 }
+
+  responses:
+    BadRequest:
+      description: 'VALIDATION_ERROR, INVALID_JSON or UNSUPPORTED_GRANT_TYPE. error.details lists field and message.'
+      content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } }
+    Unauthorized:
+      description: 'No valid token. error.code is UNAUTHORIZED (header missing or not Bearer), INVALID_TOKEN (unknown or logged out) or TOKEN_EXPIRED.'
+      content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } }
+    BadCredentials:
+      description: INVALID_CREDENTIALS - wrong email or password
+      content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } }
+    Forbidden:
+      description: FORBIDDEN - valid token, but the item belongs to someone else
+      content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } }
+    NotFound:
+      description: NOT_FOUND - no item with that id
+      content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } }
+    Conflict:
+      description: EMAIL_EXISTS or PROFILE_EXISTS
+      content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } }
+    UnsupportedMediaType:
+      description: UNSUPPORTED_MEDIA_TYPE - send Content-Type application/json
+      content: { application/json: { schema: { $ref: '../01-schemas/error-response.json' } } }

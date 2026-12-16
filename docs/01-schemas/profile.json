@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "profile.json",
+  "title": "Profile (as returned by the API)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "age",
+    "gender",
+    "maritalStatus",
+    "religion",
+    "city",
+    "education",
+    "profession",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 60,
+      "description": "Full name"
+    },
+    "age": {
+      "type": "integer",
+      "minimum": 18,
+      "maximum": 70
+    },
+    "gender": {
+      "enum": [
+        "Male",
+        "Female",
+        "Other"
+      ]
+    },
+    "maritalStatus": {
+      "enum": [
+        "Never Married",
+        "Divorced",
+        "Widowed"
+      ]
+    },
+    "religion": {
+      "enum": [
+        "Hindu",
+        "Muslim",
+        "Christian",
+        "Sikh",
+        "Jain",
+        "Buddhist",
+        "Other"
+      ]
+    },
+    "city": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 40
+    },
+    "education": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 60
+    },
+    "profession": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 60
+    },
+    "heightCm": {
+      "type": "integer",
+      "minimum": 120,
+      "maximum": 220
+    },
+    "about": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

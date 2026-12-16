@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "profile-request.json",
+  "title": "Profile request body (POST, PUT; PATCH sends any subset)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "age",
+    "gender",
+    "maritalStatus",
+    "religion",
+    "city",
+    "education",
+    "profession"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 60,
+      "description": "Full name"
+    },
+    "age": {
+      "type": "integer",
+      "minimum": 18,
+      "maximum": 70
+    },
+    "gender": {
+      "enum": [
+        "Male",
+        "Female",
+        "Other"
+      ]
+    },
+    "maritalStatus": {
+      "enum": [
+        "Never Married",
+        "Divorced",
+        "Widowed"
+      ]
+    },
+    "religion": {
+      "enum": [
+        "Hindu",
+        "Muslim",
+        "Christian",
+        "Sikh",
+        "Jain",
+        "Buddhist",
+        "Other"
+      ]
+    },
+    "city": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 40
+    },
+    "education": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 60
+    },
+    "profession": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 60
+    },
+    "heightCm": {
+      "type": "integer",
+      "minimum": 120,
+      "maximum": 220
+    },
+    "about": {
+      "type": "string",
+      "maxLength": 300
+    }
+  }
+}

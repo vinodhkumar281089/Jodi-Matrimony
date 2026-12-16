@@ -1,0 +1,115 @@
+#%RAML 1.0 Library
+# Reusable traits and resource types for the Jodi Matrimony API.
+# A trait is a behaviour many endpoints share. Apply it with "is: [ secured ]".
+# Check the status codes against 03-api-spec/matrimony-api.yaml, which is the contract.
+usage: Traits for auth, errors, paging, sorting and filtering.
+
+types:
+  ErrorResponse: !include ../01-schemas/error-response.json
+  Profile: !include ../01-schemas/profile.json
+  ProfileList: !include ../01-schemas/profile-list-response.json
+
+traits:
+  secured:
+    description: Needs "Authorization - Bearer <access_token>".
+    headers:
+      Authorization:
+        description: Bearer token from POST /api/auth/token. One space, no quotes.
+        type: string
+        required: true
+        example: Bearer 9f3c2a7d51e84b60a1d7c5e2b8f04a36
+    responses:
+      401:
+        description: UNAUTHORIZED (missing or not Bearer), INVALID_TOKEN or TOKEN_EXPIRED
+        body: { application/json: { type: ErrorResponse } }
+
+  gatedByTokenMode:
+    description: Same as secured, but only while the teacher's token mode is on.
+    is: [ secured ]
+
+  hasJsonBody:
+    description: Request body must be JSON.
+    headers:
+      Content-Type:
+        type: string
+        required: true
+        enum: [ application/json ]
+    responses:
+      400:
+        description: VALIDATION_ERROR or INVALID_JSON
+        body: { application/json: { type: ErrorResponse } }
+      415:
+        description: UNSUPPORTED_MEDIA_TYPE
+        body: { application/json: { type: ErrorResponse } }
+
+  validated:
+    description: Query or body values are checked. All problems come back in error.details.
+    responses:
+      400:
+        description: VALIDATION_ERROR
+        body: { application/json: { type: ErrorResponse } }
+
+  ownerOnly:
+    description: Only the owner may change the item.
+    responses:
+      403:
+        description: FORBIDDEN
+        body: { application/json: { type: ErrorResponse } }
+
+  hasNotFound:
+    responses:
+      404:
+        description: NOT_FOUND
+        body: { application/json: { type: ErrorResponse } }
+
+  paged:
+    queryParameters:
+      page:  { type: integer, minimum: 1, default: 1, required: false }
+      limit: { type: integer, minimum: 1, maximum: 50, default: 10, required: false }
+    responses:
+      200:
+        headers:
+          X-Total-Count: { type: integer, description: Same as meta.total }
+
+  sortable:
+    queryParameters:
+      sort:
+        type: string
+        enum: [ id, -id, age, -age, name, -name ]
+        default: id
+        required: false
+        description: A leading "-" means descending.
+
+  searchable:
+    queryParameters:
+      gender:        { type: string, enum: [ Male, Female, Other ], required: false }
+      religion:      { type: string, enum: [ Hindu, Muslim, Christian, Sikh, Jain, Buddhist, Other ], required: false }
+      maritalStatus: { type: string, enum: [ Never Married, Divorced, Widowed ], required: false }
+      city:          { type: string, required: false }
+      q:             { type: string, required: false, description: Text in name, profession, education or city }
+      minAge:        { type: integer, minimum: 18, maximum: 70, required: false }
+      maxAge:        { type: integer, minimum: 18, maximum: 70, required: false }
+
+resourceTypes:
+  collection:
+    description: A list you can search, sort and page.
+    get:
+      is: [ gatedByTokenMode, searchable, sortable, paged, validated ]
+      responses:
+        200:
+          body: { application/json: { type: ProfileList } }
+  member:
+    description: One item, read by id.
+    get:
+      is: [ gatedByTokenMode, hasNotFound, validated ]
+      responses:
+        200:
+          body: { application/json: { type: Profile } }
+    put:
+      is: [ secured, hasJsonBody, ownerOnly, hasNotFound ]
+    patch:
+      is: [ secured, hasJsonBody, ownerOnly, hasNotFound ]
+    delete:
+      is: [ secured, ownerOnly, hasNotFound, validated ]
+      responses:
+        204:
