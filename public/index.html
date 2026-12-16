@@ -235,6 +235,43 @@ table.db tr.chg td{animation:rowChg 2.2s ease-out}
   .top{position:static}
   #toasts{max-width:calc(100vw - 40px)}
 }
+
+/* ───────── Journey (post-office view of one call) ───────── */
+.jy-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.jy-top select{flex:1;min-width:200px;background:var(--dv2);border:1px solid var(--dvline);color:var(--dvink);border-radius:8px;padding:6px 8px;font:12px var(--mono)}
+.jy-top label{font-size:12px;color:var(--dvmuted);display:flex;align-items:center;gap:5px;white-space:nowrap}
+.jy-sum{background:var(--dv2);border:1px solid var(--dvline);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.jy-sum .tot{font:700 22px/1.1 var(--mono);color:var(--dvink)}
+.jy-sum .sub{color:var(--dvmuted);font-size:12px;margin-top:2px}
+.wf{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--dv3);gap:1px;margin:10px 0 8px}
+.wf i{display:block;min-width:3px}
+.wfleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--dvmuted)}
+.wfleg b{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.jrail{position:relative;padding-left:38px}
+.jrail::before{content:"";position:absolute;left:15px;top:6px;bottom:6px;width:0;border-left:2px dashed #3a4a3f}
+.env{position:absolute;left:0;top:0;width:32px;height:24px;z-index:2;transition:transform .7s cubic-bezier(.4,0,.2,1);transform:translateY(8px);filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.stop{position:relative;border:1px solid var(--dvline);background:var(--dv2);border-radius:10px;padding:10px 12px 10px;margin:0 0 10px;opacity:.4;transition:opacity .35s,border-color .35s,box-shadow .35s}
+.stop.seen{opacity:1}
+.stop.on{opacity:1;border-color:var(--haldi);box-shadow:0 0 0 4px rgba(240,180,41,.14)}
+.stop.fail.seen,.stop.fail.on{border-color:var(--bad);background:#241311}
+.stop.skip.seen,.stop.unreached.seen,.stop.na.seen{border-style:dashed;opacity:.7}
+.stop .badge{position:absolute;left:-34px;top:10px;width:22px;height:22px;border-radius:50%;background:var(--dv3);border:2px solid #3a4a3f;color:var(--dvmuted);font:700 11px/18px var(--mono);text-align:center}
+.stop.seen .badge,.stop.on .badge{background:var(--seg,#2d7a53);border-color:var(--seg,#2d7a53);color:#0b120e}
+.stop.fail.seen .badge{background:var(--bad);border-color:var(--bad);color:#fff}
+.stop .row1{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.stop .who{font-size:11px;color:var(--haldi);font-weight:600}
+.stop .post{font-size:13.5px;font-weight:600;color:var(--dvink);margin:1px 0 2px}
+.stop .tech{font-size:12px;color:#9fd2b3}
+.stop .msp{font:700 12px var(--mono);background:var(--dv3);border-radius:99px;padding:3px 9px;white-space:nowrap;color:var(--dvink);text-align:right}
+.stop .msp small{display:block;font:500 9.5px var(--sans);color:var(--dvmuted);margin-top:1px}
+.stop ul{margin:7px 0 0;padding-left:16px;font-size:12px;color:var(--dvmuted)}
+.stop ul li{margin:1px 0}
+.stop ul code{font:11px var(--mono);color:var(--dvink);background:var(--dv3);padding:0 4px;border-radius:3px}
+.stop .note{margin-top:7px;font-size:11.5px;color:#cbbf8a;background:#221e0f;border-radius:6px;padding:5px 8px}
+.parcels{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.parcel{border:1px solid #4b5b50;background:#1a231d;border-radius:5px;padding:3px 7px;font:11px var(--mono);color:var(--dvink)}
+.parcel small{color:var(--dvmuted)}
+.jy-empty{color:var(--dvmuted);padding:22px 6px;text-align:center}
 </style>
 </head>
 <body>
@@ -284,6 +321,7 @@ table.db tr.chg td{animation:rowChg 2.2s ease-out}
 
   <div class="dtabs" role="tablist">
     <button role="tab" data-tab="calls" aria-selected="true">Live calls <span class="count" id="callCount">0</span></button>
+    <button role="tab" data-tab="journey" aria-selected="false">Journey</button>
     <button role="tab" data-tab="db" aria-selected="false">Database</button>
     <button role="tab" data-tab="play" aria-selected="false">Playground</button>
   </div>
@@ -298,6 +336,7 @@ table.db tr.chg td{animation:rowChg 2.2s ease-out}
     <div id="feed" data-f="all"></div>
     <div class="hint" id="feedEmpty">No calls yet. Click around in the app, or run a REST Assured test against the base URL above. Calls from REST Assured are tagged <code>REST Assured</code>, so you can pick your own out of a busy classroom.</div>
   </div>
+  <div class="pane" id="pane-journey" hidden></div>
   <div class="pane" id="pane-db" hidden></div>
   <div class="pane" id="pane-play" hidden></div>
 </aside>
@@ -346,6 +385,7 @@ async function api(method, path, body, opts = {}) {
   try {
     const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await res.text();
+    grabTiming(res.headers.get('X-Request-Id'), res.url);
     let json = null;
     if (text) { try { json = JSON.parse(text); } catch {} }
     if (res.status === 401 && state.token && opts.auth !== false && !opts.keepSession) {
@@ -858,7 +898,7 @@ function callBody(rec) {
     <section><h4>The same call as a REST Assured test</h4>
       <div class="legend"><span><b class="g">given()</b> what you send: headers, params, body</span><span><b class="w">when()</b> the HTTP verb and path</span><span><b class="t">then()</b> what you verify</span></div>
       <pre class="java">${hlJava(restAssuredSnippet(rec))}</pre>
-      <div class="btnrow"><button class="dbtn" data-copy="ra">Copy REST Assured</button><button class="dbtn" data-copy="curl">Copy cURL</button><button class="dbtn" data-pg>Open in Playground</button></div></section>
+      <div class="btnrow"><button class="dbtn" data-copy="ra">Copy REST Assured</button><button class="dbtn" data-copy="curl">Copy cURL</button><button class="dbtn" data-journey>Watch its journey</button><button class="dbtn" data-pg>Open in Playground</button></div></section>
   </div>`;
 }
 function upsertCall(rec, fresh) {
@@ -883,6 +923,7 @@ $('#feed').addEventListener('click', (e) => {
   const copy = e.target.closest('[data-copy]');
   if (copy) return copyText(copy.dataset.copy === 'ra' ? RA_IMPORTS + restAssuredSnippet(rec) : curlSnippet(rec), copy.dataset.copy === 'ra' ? 'REST Assured snippet copied' : 'cURL copied');
   if (e.target.closest('[data-pg]')) return loadIntoPlayground(rec);
+  if (e.target.closest('[data-journey]')) { jy.rec = rec; jy.follow = false; return switchTab('journey'); }
   if (e.target.closest('[data-toggle]')) {
     open.has(id) ? open.delete(id) : open.add(id);
     el.innerHTML = callHead(rec) + (open.has(id) ? callBody(rec) : '');
@@ -1000,7 +1041,7 @@ async function sendPlayground() {
   out.innerHTML = '<div class="ms">Sending…</div>';
   const t0 = performance.now();
   let res, text;
-  try { res = await fetch(path, { method, headers, body: rawBody.trim() && method !== 'GET' ? rawBody : undefined }); text = await res.text(); }
+  try { res = await fetch(path, { method, headers, body: rawBody.trim() && method !== 'GET' ? rawBody : undefined }); text = await res.text(); grabTiming(res.headers.get('X-Request-Id'), res.url); }
   catch { out.innerHTML = '<div class="verdict fail">Could not reach the server.</div>'; return; }
   const ms = Math.round(performance.now() - t0);
   let json; try { json = text ? JSON.parse(text) : undefined; } catch { json = text; }
@@ -1019,9 +1060,167 @@ async function sendPlayground() {
 }
 
 /* ═══════════════════════════ Inspector: tabs, tools, live stream ═══════════════════════════ */
+
+/* ═══════════════════════════ Inspector: journey tab ═══════════════════════════
+   Shows one call as a trip through a post office. Server stages use the real timings from the
+   call's trace. Browser stages (DNS, connect, road time) use the browser's Resource Timing for calls
+   made from this page. Packets are calculated, not measured. */
+const clientTiming = new Map();
+try { performance.setResourceTimingBufferSize(1000); } catch {}
+function grabTiming(id, url) {
+  if (!id) return;
+  setTimeout(() => {
+    const e = performance.getEntriesByName(url).pop();
+    if (!e || !e.requestStart) return;
+    const secure = e.secureConnectionStart > 0;
+    clientTiming.set(Number(id), {
+      dns: Math.max(0, e.domainLookupEnd - e.domainLookupStart),
+      tcp: Math.max(0, (secure ? e.secureConnectionStart : e.connectEnd) - e.connectStart),
+      tls: secure ? Math.max(0, e.connectEnd - e.secureConnectionStart) : 0,
+      wait: Math.max(0, e.responseStart - e.requestStart),
+      download: Math.max(0, e.responseEnd - e.responseStart),
+      total: e.duration, proto: e.nextHopProtocol || '',
+    });
+    try { performance.clearResourceTimings(); } catch {}
+    if (jy.rec && jy.rec.id === Number(id) && !jy.playing && !$('#pane-journey').hidden) renderJourney(false);
+  }, 40);
+}
+const jy = { rec: null, follow: true, speed: 1, playing: false, run: 0 };
+const JY_COL = { dns: '#7aa2ff', connect: '#9b8cff', travel: '#52b6ff', gate: '#f2b04a', papi: '#46d08a', sapi: '#c09bff', reply: '#ff9e7a' };
+const fmtMs = (ms) => (ms == null ? '–' : ms < 1 ? '<1 ms' : (ms < 10 ? ms.toFixed(1) : Math.round(ms)) + ' ms');
+const fmtB = (n) => (n < 1024 ? n + ' bytes' : (n / 1024).toFixed(1) + ' KB');
+
+function serverStages(rec) {
+  const tr = rec.trace || [], out = {}, sl = rec.slowMs || 0;
+  tr.forEach((t, i) => {
+    const end = i + 1 < tr.length ? tr[i + 1].t : rec.durationMs;
+    const k = t.stage === 'received' ? 'auth' : t.stage;
+    const o = out[k] || (out[k] = { ms: 0, msgs: [], skipped: true, ok: true });
+    o.ms += Math.max(0, end - t.t - sl);
+    o.msgs.push(t.msg);
+    if (t.stage !== 'received' && !t.skipped) o.skipped = false;
+    if (t.stage === 'received' && !t.skipped) o.skipped = o.skipped && true;
+    if (t.ok === false) o.ok = false;
+  });
+  return out;
+}
+function buildJourney(rec) {
+  const ct = clientTiming.get(rec.id) || null;
+  const sv = serverStages(rec);
+  const rh = lc(rec.request.headers), res = rec.response;
+  const host = location.hostname, parts = host.split('.');
+  const local = host === 'localhost' || /^[\d.]+$/.test(host) || host.includes(':');
+  const tld = parts[parts.length - 1], domain = parts.slice(-2).join('.');
+  const port = location.port || (location.protocol === 'https:' ? '443' : '80');
+  const bodyStr = rec.request.body === undefined ? '' : (typeof rec.request.body === 'string' ? rec.request.body : JSON.stringify(rec.request.body));
+  const headBytes = rec.method.length + rec.url.length + 12 + Object.entries(rh).reduce((n, [k, v]) => n + k.length + String(v).length + 4, 0);
+  const reqBytes = headBytes + bodyStr.length;
+  const nPk = Math.max(1, Math.ceil(reqBytes / 1460));
+  const tok = rh.authorization ? String(rh.authorization).replace(/^(Bearer\s+)(\w{6})\w+(\w{4})$/i, '$1$2…$3') : null;
+  const resSize = res && res.body !== undefined ? JSON.stringify(res.body).length : 0;
+  const bad = res && res.status >= 400;
+  const failedAt = ['auth', 'validate', 'db'].find((k) => sv[k] && sv[k].ok === false);
+  const order = ['auth', 'validate', 'db'];
+  const reached = (k) => { const fi = failedAt ? order.indexOf(failedAt) : 99; return order.indexOf(k) <= fi; };
+  const st = (k) => (!sv[k] || !reached(k) ? 'unreached' : sv[k].skipped ? 'skip' : sv[k].ok === false ? 'fail' : 'ok');
+  const serverMs = rec.durationMs;
+  const stops = [];
+  stops.push({ key: 'write', who: 'You, the sender', post: 'You write the letter and put the address on the envelope', tech: 'The browser or test builds the HTTP request', kind: 'illustrated', ms: null, state: 'ok',
+    facts: [`The address: <code>${esc(rec.method)} ${esc(rec.url)}</code>`, bodyStr ? `The letter inside: ${fmtB(bodyStr.length)} of JSON` : 'No letter inside, just an address (a GET has no body)', tok ? `Your ID badge is clipped on: <code>Authorization: ${esc(tok)}</code>` : 'No ID badge attached (no token sent)'] });
+  stops.push({ key: 'dns', who: 'Directory-enquiry operator', post: 'You know the town name but not the street number, so the operator looks it up', tech: 'DNS lookup: the name becomes an IP address', kind: ct ? 'measured' : 'illustrated', ms: ct ? ct.dns : null, state: 'ok',
+    facts: local ? [`<code>${esc(host)}</code> is your own computer. No directory call is needed.`]
+      : [`1. Root server: “I don’t know <code>${esc(host)}</code>, ask the <code>.${esc(tld)}</code> office.”`, `2. <code>.${esc(tld)}</code> server: “Ask the name server for <code>${esc(domain)}</code>.”`, `3. That name server: “The street number (IP address) is …”`, 'The answer is remembered (cached), so later calls skip this trip.'],
+    note: ct && !local && ct.dns === 0 ? 'Shown as 0 ms because the browser already knew the address. Reload the page and click once to see the first-time cost.' : null });
+  const tcpTls = ct ? ct.tcp + ct.tls : null;
+  stops.push({ key: 'connect', who: 'Receptionist at the sorting office', post: 'You ring ahead, confirm they are open, and agree on a locked, tamper-proof bag', tech: location.protocol === 'https:' ? 'TCP handshake, then TLS encryption (https)' : 'TCP handshake (plain http, no encryption)', kind: ct ? 'measured' : 'illustrated', ms: tcpTls, state: 'ok',
+    facts: ['“Are you open?” (SYN) → “Yes, are you ready?” (SYN-ACK) → “Ready.” (ACK)', location.protocol === 'https:' ? 'TLS: both sides agree a secret key, so nobody on the road can read the letter.' : 'Plain http: the letter travels in a see-through envelope.', ct && ct.proto ? `Protocol used: <code>${esc(ct.proto)}</code>` : ''].filter(Boolean),
+    note: ct && tcpTls === 0 ? 'Shown as 0 ms because the line from an earlier call is still open (keep-alive). Opening it the first time is the slow part.' : null });
+  stops.push({ key: 'packets', who: 'Parcel packer', post: `Your request is packed into ${nPk} numbered ${nPk === 1 ? 'parcel' : 'parcels'}, each with a label`, tech: 'The request is split into TCP packets of up to 1,460 bytes each', kind: 'calculated', ms: null, state: 'ok',
+    facts: [`About ${fmtB(reqBytes)} to send, so about <b>${nPk}</b> ${nPk === 1 ? 'packet' : 'packets'}`, `Label on every parcel: from port <code>5xxxx</code> (random) to port <code>${esc(port)}</code>, plus its number (sequence number) and a checksum`, tok ? 'The token travels in the HTTP headers, inside parcel 1, so a receiver can read it once the parcels are put back in order.' : 'Parcel 1 carries the HTTP headers, the rest carry the body.'],
+    parcels: nPk });
+  const travel = ct ? Math.max(0, ct.wait - serverMs) : null;
+  stops.push({ key: 'travel', who: 'Postman, sorting offices and motorway drivers', post: 'Parcels go from your letterbox, to the local sorting office, along the motorway and back', tech: 'Laptop network port → home modem and router → internet provider → internet → server (there and back)', kind: ct ? 'estimated' : 'illustrated', ms: travel, state: 'ok',
+    facts: ['Your router only passes parcels on. It does not check who you are.', 'Each stop reads only the outside label, never the letter.', local ? 'This server is on your own computer, so the road is very short.' : 'The server runs in a GitHub Codespace, so the parcels cross the internet to reach it.'],
+    note: ct ? 'Estimate: the browser’s waiting time minus the time the server says it spent.' : 'Not measured: this call did not come from this page.' });
+  const g = sv.auth;
+  stops.push({ key: 'gate', who: 'Security guard at the door', post: 'The guard checks your ID badge (who are you?) and your pass (what may you do here?)', tech: 'Authentication = the token check. Authorization = are you allowed to do this?', kind: 'measured', ms: g ? g.ms : null, state: st('auth'),
+    facts: g ? g.msgs.slice(0, 4).map(esc) : ['The request never got this far.'] });
+  const v = sv.validate;
+  stops.push({ key: 'papi', who: 'Office clerk with the rule book', post: 'The clerk checks the form is filled in properly and follows the rules', tech: 'PAPI (process layer): input validation and business rules', kind: 'measured', ms: v ? v.ms : null, state: st('validate'),
+    facts: v && st('validate') !== 'unreached' ? v.msgs.slice(0, 4).map(esc) : ['Never reached: the request stopped earlier.'],
+    note: 'In this lab PAPI and SAPI are two layers inside one server. In a large company they are often separate services.' });
+  const d = sv.db;
+  stops.push({ key: 'sapi', who: 'Archive clerk in the filing room', post: 'Another clerk walks to the filing room to fetch or store the record', tech: 'SAPI (system layer): the only part that touches the database', kind: 'measured', ms: d ? d.ms : null, state: st('db'),
+    facts: d && st('db') !== 'unreached' ? d.msgs.slice(0, 4).map(esc) : ['Never reached: the request stopped earlier.'] });
+  const r = sv.response;
+  const stamp = !res ? '' : res.status < 300 ? 'Delivered: the stamp says all went well.' : res.status < 500 ? 'Returned to sender: something is wrong with the letter or your pass.' : 'The post office had a problem of its own.';
+  stops.push({ key: 'reply', who: 'Postman with the reply letter', post: res ? `The answer comes back stamped ${res.status} ${res.statusText}` : 'The answer comes back with a stamp', tech: 'The response: status code, headers and JSON body', kind: ct ? 'measured' : 'measured', ms: (r ? r.ms : 0) + (ct ? ct.download : 0), state: bad ? 'fail' : 'ok',
+    facts: [stamp, res ? `Reply size: about ${fmtB(resSize)}, ${Object.keys(res.headers || {}).length} headers` : '', ct ? `Unpacking the reply here took ${fmtMs(ct.download)}` : ''].filter(Boolean),
+    note: bad ? 'The red stamp is a normal, useful answer. Tests assert on it.' : null });
+  const segs = [['dns', 'DNS', ct ? ct.dns : 0], ['connect', 'Connect', tcpTls || 0], ['travel', 'Road', travel || 0], ['gate', 'Guard', g ? g.ms : 0], ['papi', 'Clerk (PAPI)', v ? v.ms : 0], ['sapi', 'Archive (SAPI)', d ? d.ms : 0], ['reply', 'Reply', stops[8].ms || 0]];
+  return { stops, segs, ct, serverMs, total: ct ? ct.total : serverMs };
+}
+function jyStopHtml(s, i) {
+  const tag = { measured: 'measured', estimated: 'estimated', calculated: 'calculated', illustrated: 'illustrated' }[s.kind];
+  const parcels = s.parcels ? `<div class="parcels">${Array.from({ length: Math.min(s.parcels, 8) }, (_, k) => `<span class="parcel">${k + 1} of ${s.parcels}${k === 0 ? ' <small>headers</small>' : ''}</span>`).join('')}${s.parcels > 8 ? `<span class="parcel"><small>+${s.parcels - 8} more</small></span>` : ''}</div>` : '';
+  return `<div class="stop ${s.state}" data-i="${i}" style="--seg:${JY_COL[s.key] || '#2d7a53'}"><span class="badge">${i + 1}</span>
+    <div class="row1"><div><div class="who">${esc(s.who)}</div><div class="post">${esc(s.post)}</div><div class="tech">${esc(s.tech)}</div></div>
+    <div class="msp">${s.ms == null ? '–' : fmtMs(s.ms)}<small>${tag}</small></div></div>
+    <ul>${s.facts.map((f) => `<li>${f.includes('<') ? f : esc(f)}</li>`).join('')}</ul>${parcels}${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}</div>`;
+}
+const ENV_SVG = '<svg class="env" viewBox="0 0 32 24" aria-hidden="true"><rect x="1" y="1" width="30" height="22" rx="3" fill="#f6e7b8" stroke="#c9a227" stroke-width="1.5"/><path d="M2 3l14 10L30 3" fill="none" stroke="#c9a227" stroke-width="1.5"/><circle cx="25" cy="17" r="3" fill="#c8372d"/></svg>';
+function renderJourney(play = true) {
+  const pane = $('#pane-journey');
+  const done = [...feed.values()].filter((r) => r.response).sort((a, b) => b.id - a.id).slice(0, 25);
+  if (!jy.rec && done.length) jy.rec = done[0];
+  const opts = done.map((r) => `<option value="${r.id}"${jy.rec && jy.rec.id === r.id ? ' selected' : ''}>#${r.id} ${esc(r.method)} ${esc(r.url.length > 46 ? r.url.slice(0, 45) + '…' : r.url)} → ${r.response.status}</option>`).join('');
+  const top = `<div class="jy-top"><select id="jySel" aria-label="Choose a call">${opts || '<option>No calls yet</option>'}</select>
+    <label><input type="checkbox" id="jyFollow"${jy.follow ? ' checked' : ''}> Follow new calls</label>
+    <select id="jySpeed" aria-label="Animation speed" style="flex:0 0 auto;min-width:0"><option value="1"${jy.speed === 1 ? ' selected' : ''}>Normal</option><option value="2.5"${jy.speed === 2.5 ? ' selected' : ''}>Slow</option></select>
+    <button class="dbtn" id="jyPlay">Replay</button></div>`;
+  if (!jy.rec) { pane.innerHTML = top + '<div class="jy-empty">Make a call, for example search profiles in the app, and its trip through the post office appears here.</div>'; wireJourney(); return; }
+  const J = buildJourney(jy.rec), tot = J.total || 1;
+  const sumSub = J.ct ? `Round trip seen by the browser. The server itself worked for ${fmtMs(J.serverMs)}.` : `Time the server spent. The road and browser parts are not measured for calls from other tools.`;
+  const bar = J.segs.filter((x) => x[2] > 0).map((x) => `<i title="${esc(x[1])}: ${esc(fmtMs(x[2]))}" style="flex:${x[2]};background:${JY_COL[x[0]]}"></i>`).join('');
+  const leg = J.segs.filter((x) => x[2] > 0).map((x) => `<span><b style="background:${JY_COL[x[0]]}"></b>${esc(x[1])} ${esc(fmtMs(x[2]))}</span>`).join('');
+  pane.innerHTML = top + `<div class="jy-sum"><div class="tot">${esc(fmtMs(J.total))} <span style="font:600 12px var(--sans);color:var(--dvmuted)">for ${esc(jy.rec.method)} ${esc(jy.rec.url.split('?')[0])} → ${jy.rec.response.status}</span></div><div class="sub">${esc(sumSub)}</div>
+    <div class="wf">${bar || '<i style="flex:1;background:#2d7a53"></i>'}</div><div class="wfleg">${leg}</div></div>
+    <div class="jrail">${ENV_SVG}${J.stops.map(jyStopHtml).join('')}</div>`;
+  wireJourney();
+  if (play) playJourney(); else $$('#pane-journey .stop').forEach((e) => e.classList.add('seen'));
+}
+function wireJourney() {
+  const sel = $('#jySel'); if (!sel) return;
+  sel.onchange = () => { jy.rec = feed.get(Number(sel.value)); jy.follow = false; renderJourney(true); };
+  $('#jyFollow').onchange = (e) => { jy.follow = e.target.checked; };
+  $('#jySpeed').onchange = (e) => { jy.speed = Number(e.target.value); };
+  $('#jyPlay').onclick = () => renderJourney(true);
+}
+async function playJourney() {
+  const run = ++jy.run; jy.playing = true;
+  const stops = $$('#pane-journey .stop'), env = $('#pane-journey .env');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { stops.forEach((e) => e.classList.add('seen')); jy.playing = false; return; }
+  for (const s of stops) {
+    if (run !== jy.run) return;
+    s.classList.add('on');
+    env.style.transform = `translateY(${s.offsetTop + 8}px)`;
+    s.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    await new Promise((r) => setTimeout(r, 750 * jy.speed));
+    s.classList.remove('on'); s.classList.add('seen');
+  }
+  if (run === jy.run) { jy.playing = false; $('#pane-journey').scrollTo({ top: 0, behavior: 'smooth' }); }
+}
+function journeyOnEnd(rec) {
+  if (!jy.follow) return;
+  jy.rec = rec;
+  if ($('#pane-journey').hidden) return;
+  setTimeout(() => { if (jy.rec === rec) renderJourney(true); }, rec.source === 'ui' || rec.source === 'playground' ? 150 : 0);
+}
+
 function switchTab(t) {
   $$('.dtabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === t));
-  ['calls', 'db', 'play'].forEach((n) => ($('#pane-' + n).hidden = n !== t));
+  ['calls', 'journey', 'db', 'play'].forEach((n) => ($('#pane-' + n).hidden = n !== t));
+  if (t === 'journey') renderJourney(true);
 }
 $('.dtabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) switchTab(b.dataset.tab); });
 $('#slowSel').onchange = (e) => { state.slowMs = Number(e.target.value); toast(state.slowMs ? `Slow motion on: ${state.slowMs} ms per step` : 'Slow motion off', 'ok'); };
@@ -1058,7 +1257,7 @@ function connectEvents() {
     if (rec && !rec.response) { rec.trace = [...(rec.trace || []), d]; upsertCall(rec, false); }
     pipeStep(d, rec ? `${rec.method} ${rec.url}` : '');
   });
-  es.addEventListener('end', (e) => { const rec = j(e); upsertCall(rec, false); pipeEnd(rec); });
+  es.addEventListener('end', (e) => { const rec = j(e); upsertCall(rec, false); pipeEnd(rec); journeyOnEnd(rec); });
   es.addEventListener('db', (e) => renderDb(j(e).data ?? j(e)));
   es.addEventListener('settings', (e) => { renderPill(j(e)); });
   es.addEventListener('reset', () => { setSession(null); toast('Data was reset. Everyone is logged out.', 'warn'); show(state.view); });

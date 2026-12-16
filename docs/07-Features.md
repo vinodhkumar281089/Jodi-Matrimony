@@ -17,6 +17,7 @@
 | Feature | What it does |
 | --- | --- |
 | Live calls | Every API call, from the app or from REST Assured, appears as it happens |
+| Journey | Shows one call as a trip through a post office: DNS, connecting, packets, the road, the security guard (token check), the clerk (PAPI validation), the archive (SAPI database) and the reply, with the milliseconds for each stage |
 | 5-stage pipeline | Request, Auth, Validate, Database, Response shown for each call |
 | Slow motion | Adds a delay per stage (or send `X-Slow-Mode` from tests) so a class can watch |
 | Source filter | Show app calls only, or calls from REST Assured and other tools |
